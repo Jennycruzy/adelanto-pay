@@ -67,7 +67,10 @@ const api = async <T>(path: string): Promise<T> => {
   if (!r.ok) throw new Error(j.error ?? `HTTP ${r.status}`);
   return j as T;
 };
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const short = (a: string) => {
+  const c = isAddress(a, { strict: false }) ? getAddress(a) : a;
+  return `${c.slice(0, 6)}…${c.slice(-4)}`;
+};
 const txLink = (h: string, text = "transaction") => `<a href="${EXPLORER}/tx/${h}" target="_blank" rel="noopener">${text}</a>`;
 const perDollar = (r: string) => `₦${(Number(r) / 1e6).toLocaleString("en-NG", { maximumFractionDigits: 2 })} per $1`;
 const say = (id: string, text: string, kind: "" | "ok" | "warn" | "bad" = "") => {
@@ -239,9 +242,25 @@ async function waitForAnswer(requestTx: string) {
       say("pay-status", `Not paid: ${l.reason ?? l.status}. Your security came back${l.ended_tx ? ` (${txLink(l.ended_tx)})` : ""}.`, "warn");
     }
     pending = null;
+    finished();
     return;
   }
   say("pay-status", "Still waiting for the agent. Check My loans in a minute.", "warn");
+}
+
+/** After an answer: the review gives way to one button that starts a new payment. */
+function finished() {
+  $("confirm-btn").classList.add("hidden");
+  $("back-btn").textContent = "Pay someone else";
+}
+
+function resetPay() {
+  $("review").classList.add("hidden");
+  $("pay-form").classList.remove("hidden");
+  $("confirm-btn").classList.remove("hidden");
+  $("back-btn").textContent = "Change";
+  if (!pending) ($("pay-form") as HTMLFormElement).reset();
+  say("pay-status", "");
 }
 
 // ---------------------------------------------------------------- start
@@ -261,11 +280,7 @@ async function start() {
 $("connect-btn").addEventListener("click", start);
 $("pay-form").addEventListener("submit", review);
 $("confirm-btn").addEventListener("click", confirmPay);
-$("back-btn").addEventListener("click", () => {
-  $("review").classList.add("hidden");
-  $("pay-form").classList.remove("hidden");
-  say("pay-status", "");
-});
+$("back-btn").addEventListener("click", resetPay);
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
 
 // MiniPay connects on load, without a button.

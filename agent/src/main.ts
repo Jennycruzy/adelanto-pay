@@ -17,6 +17,10 @@ const db = openDb();
 const session = loadSession();
 const pool = session.walletAddress as Address;
 const busy = new Set<number>();
+/** Loans acted on recently. The indexer runs a few blocks behind the tip, so a paid loan can still read as
+ *  open for a tick or two; without this the agent would send a second payout that can only fail. */
+const recent = new Map<number, number>();
+const RECENT_MS = 90_000;
 let lastRateLog = 0;
 let stopping = false;
 
@@ -28,6 +32,7 @@ async function act(loan: LoanRow, kind: "disburse" | "reject", data: Hex, detail
   try {
     const r = await altana.execute({ session, calls: [{ to: LOAN_BOOK, value: 0n, data }] });
     logAction(db, { kind, loanId: loan.id, ok: r.status === "CONFIRMED", tx: r.transactionHash, detail });
+    if (r.status === "CONFIRMED") recent.set(loan.id, Date.now());
     console.log(`${kind} loan ${loan.id}: ${r.status} ${r.transactionHash}`);
   } catch (e: any) {
     logAction(db, { kind, loanId: loan.id, ok: false, reason: e?.code ?? "error", detail: { ...detail, error: String(e?.message ?? e).slice(0, 300) } });
@@ -61,6 +66,7 @@ async function tick() {
   let committed = 0n; // naira this tick has already promised, so two requests cannot both take the last of the pool
   for (const loan of open) {
     if (busy.has(loan.id) || stopping) continue;
+    if (Date.now() - (recent.get(loan.id) ?? 0) < RECENT_MS) continue;
     const borrowerOpen = BigInt(
       (db.prepare("SELECT COALESCE(SUM(CAST(principal AS INTEGER)), 0) s FROM loans WHERE borrower = ? AND id != ? AND status IN ('requested', 'active')").get(loan.borrower, loan.id) as { s: number | bigint }).s,
     );
