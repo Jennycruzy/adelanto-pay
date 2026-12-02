@@ -1,0 +1,15 @@
+{
+  "name": "adelanto-pay",
+  "private": true,
+  "type": "module",
+  "description": "Pay anyone in naira from your MiniPay dollars; your agent repays the loan from the next dollars you receive.",
+  "license": "MIT",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test \"shared/**/*.test.ts\""
+  },
+  "dependencies": {
+    "@celo/attribution-tags": "^0.7.0",
+    "viem": "^2.58.8"
+  }
+}
