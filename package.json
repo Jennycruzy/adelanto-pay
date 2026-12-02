@@ -4,11 +4,14 @@
   "type": "module",
   "description": "Pay anyone in naira from your MiniPay dollars; your agent repays the loan from the next dollars you receive.",
   "license": "MIT",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
-    "test": "node --test \"shared/**/*.test.ts\""
+    "test": "node --test \"shared/**/*.test.ts\" \"agent/**/*.test.ts\""
   },
   "dependencies": {
+    "@altananetwork/sdk": "^1.2.0",
     "@celo/attribution-tags": "^0.7.0",
     "viem": "^2.58.8"
   }
