@@ -4,7 +4,7 @@ on:
     branches: [main]
   pull_request:
 jobs:
-  test:
+  shared:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -14,3 +14,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
+  contracts:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: contracts
+    steps:
+      - uses: actions/checkout@v7
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: forge build --sizes
+      - run: forge test -vv
+      - name: Mainnet fork tests (real USDT and cNGN)
+        run: forge test --mp 'test/fork/*' -vv
+        env:
+          CELO_RPC_URL: https://forno.celo.org
