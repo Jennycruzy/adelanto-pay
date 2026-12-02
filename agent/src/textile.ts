@@ -6,6 +6,7 @@ import { fromDataSuffix, toDataSuffix } from "@celo/attribution-tags";
 import { concat, size, slice, type Address, type Hex } from "viem";
 import { TEXTILE_API, CELO_CHAIN_ID } from "../../shared/celo.ts";
 import { TAG } from "../../shared/tag.ts";
+import { textileApiKey } from "../../shared/config.ts";
 
 export type Preview = {
   status: "preview" | "no_quote";
@@ -19,13 +20,20 @@ export type Preview = {
 
 export type TxRequest = { to: Address; data: Hex; value: string; chainId: number };
 
+/** Firm quote as /v2/rfq/request returns it (amounts in token base units). */
 export type FirmQuote = {
-  id: string;
+  rfqId: string;
   status: string;
-  sellAmount: string;
-  buyAmount: string;
-  takerPays: string;
-  feeAmount: string;
+  quote: {
+    sellAmount: string;
+    buyAmount: string;
+    feeAmount: string;
+    takerPays: string;
+    rateRay: string;
+    expiresAt: string;
+    reactor: Address;
+    taker: Address;
+  };
   transactions: { approval?: TxRequest; swap: TxRequest };
 };
 
@@ -62,7 +70,7 @@ async function post<T>(path: string, body: unknown, apiKey?: string): Promise<{ 
 }
 
 export async function preview(sellToken: Address, buyToken: Address, sellAmount: bigint): Promise<Preview> {
-  const r = await post("/rfq/preview", { chainId: CELO_CHAIN_ID, sellToken, buyToken, sellAmount: sellAmount.toString() });
+  const r = await post("/rfq/preview", { chainId: CELO_CHAIN_ID, sellToken, buyToken, sellAmount: sellAmount.toString() }, textileApiKey());
   if (r.status !== 200) return { status: "no_quote", reason: r.json?.error?.code ?? `http_${r.status}` };
   return r.json.data as Preview;
 }
@@ -73,7 +81,7 @@ export async function firmQuote(
   sellToken: Address,
   buyToken: Address,
   sellAmount: bigint,
-  apiKey?: string,
+  apiKey: string | undefined = textileApiKey(),
 ): Promise<{ ok: true; quote: FirmQuote } | { ok: false; status: number; error: any }> {
   const r = await post(
     "/rfq/request",

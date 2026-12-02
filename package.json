@@ -8,11 +8,16 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"shared/**/*.test.ts\" \"agent/**/*.test.ts\""
+    "test": "node --test \"shared/**/*.test.ts\" \"agent/**/*.test.ts\"",
+    "typecheck": "tsc -p ."
   },
   "dependencies": {
     "@altananetwork/sdk": "^1.2.0",
     "@celo/attribution-tags": "^0.7.0",
     "viem": "^2.58.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^5.9.3"
   }
 }

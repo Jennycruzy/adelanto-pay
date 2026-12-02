@@ -5,6 +5,8 @@
 Rent is due today. Payday is Friday. Your savings are in dollars.
 ADELANTO pays the naira bill now in cNGN, holds a little of your USDT as security, and closes the loan from your next deposit, so your savings stay in dollars.
 
+App: **https://pay.adelanto.space** (opens inside MiniPay)
+
 Built on Celo mainnet:
 
 - **MiniPay** Mini App for borrowers and the people they pay
@@ -28,7 +30,16 @@ Every transaction carries the ERC-8021 code `celo_3708d0f73f0f`, derived from th
 
 ```bash
 npm install
+npm run typecheck
 npm test
+```
+
+Settings are read from the environment; `.env.example` lists them. Nothing needs a secret to build or test.
+
+Ask Textile for a live price (a firm quote with `TEXTILE_API_KEY` set; nothing is sent onchain):
+
+```bash
+node agent/src/quote.ts USDT cNGN 1 0xc6972969D87914DB0a2B5533b9f948dC5a139518
 ```
 
 Node 24 or newer.
