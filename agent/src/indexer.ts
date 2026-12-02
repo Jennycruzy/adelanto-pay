@@ -7,6 +7,8 @@ import { getMeta, setMeta, type Db } from "./db.ts";
 
 export const DEPLOY_BLOCK = 84345560n;
 const CHUNK = 5_000n;
+/** Forno is several nodes behind one address; the newest block may not have reached the one that answers. */
+const TIP_LAG = 3n;
 
 type Parsed = ReturnType<typeof parseEventLogs<typeof loanBookAbi>>[number];
 
@@ -54,7 +56,7 @@ export function reasonText(b: `0x${string}`): string {
 
 /** Read new events up to the latest block. Returns how many were stored. */
 export async function syncOnce(db: Db): Promise<number> {
-  const latest = await chainClient.getBlockNumber();
+  const latest = (await chainClient.getBlockNumber()) - TIP_LAG;
   let from = BigInt(getMeta(db, "indexed_block") ?? String(DEPLOY_BLOCK - 1n)) + 1n;
   let stored = 0;
   const times = new Map<bigint, number>();
