@@ -15,5 +15,18 @@
       "dailyCap": "10000 cNGN",
       "maxTerm": "30 days"
     }
+  },
+  "setup": {
+    "loanBookCngnAllowance": {
+      "amount": "50000 cNGN",
+      "tx": "0x8e82968571156ce5b3dfe42fd79f0c824da90cfb12f53ccf9f0253b0003b661f"
+    },
+    "poolSeed": {
+      "sold": "9 USDT",
+      "bought": "12974.757624 cNGN",
+      "via": "Textile",
+      "approvalTx": "0x6f7d42a121bfcd37969d238f01234fdc6471265b28aa3d5da1fa5712bfeafd63",
+      "swapTx": "0x63df75e25214ac589fcd072265abc23c8c75e9fc3e330b6378292895a7f9687f"
+    }
   }
 }
