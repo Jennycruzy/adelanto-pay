@@ -25,3 +25,6 @@ export const TEXTILE_API = "https://api.textilecredit.com/v2";
 
 /** ADELANTO LoanBook on Celo (deployments/celo.json). */
 export const LOAN_BOOK: Address = "0xBA4A810B355186720Df9e26b284849050B50dEc2";
+
+/** Uniswap v3 SwapRouter02 on Celo (factory 0xAfE208a311B21f13EF87E33A90049fC17A7acDEc). Fallback when Textile is thin. */
+export const UNISWAP_ROUTER: Address = "0x5615CDAb10dc425a742d643d949a7F474C01abc4";

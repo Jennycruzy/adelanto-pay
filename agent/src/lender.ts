@@ -3,11 +3,17 @@
 //   node agent/src/lender.ts send-celo <to> <amount>
 //   node agent/src/lender.ts approve-cngn <amount>     let LoanBook pay recipients from the pool's cNGN
 //   node agent/src/lender.ts seed <usdt> [--go]        USDT -> cNGN for the pool through Textile (dry run without --go)
+//   node agent/src/lender.ts grant [--go]              give the agent its session key (cost quote without --go)
+// The agent's key and session are written to AGENT_KEY_FILE and AGENT_SESSION_FILE (mode 600).
 import { encodeFunctionData, erc20Abi, formatEther, formatUnits, getAddress, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { altana, altanaPreTagged, lenderWallet } from "./altana.ts";
 import { chainClient } from "./chain.ts";
 import { DECIMALS, LOAN_BOOK, TEXTILE_REACTOR, TOKENS } from "../../shared/celo.ts";
 import { firmQuote, preview, withOurTag } from "./textile.ts";
+import { agentExpiry, agentPermissions } from "./grant.ts";
+import { serializeSession, signerFromPrivateKey } from "@altananetwork/sdk";
+import { generatePrivateKey } from "viem/accounts";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [cmd, ...args] = process.argv.slice(2);
 
@@ -74,8 +80,25 @@ async function main() {
       console.log(json({ ...plan, approvalTx, status: r.status, swapTx: r.transactionHash, received: formatUnits(after - before, DECIMALS.cNGN) }));
       return;
     }
+    case "grant": {
+      const keyFile = process.env.AGENT_KEY_FILE;
+      const sessionFile = process.env.AGENT_SESSION_FILE;
+      if (!keyFile || !sessionFile) throw new Error("set AGENT_KEY_FILE and AGENT_SESSION_FILE");
+      if (!existsSync(keyFile)) writeFileSync(keyFile, generatePrivateKey() + "\n", { mode: 0o600 });
+      const sessionSigner = signerFromPrivateKey(readFileSync(keyFile, "utf8").trim() as Hex);
+      const opts = { wallet, signer: admin, permissions: agentPermissions(), expiry: agentExpiry(), sessionSigner, feeToken: TOKENS.USDT as Address, x402Tokens: [TOKENS.USDT as Address] };
+      if (!args.includes("--go")) {
+        const q = await altana.quoteGrantSession(opts);
+        return console.log(json({ dryRun: true, quote: q }));
+      }
+      const g = await altana.grantSession(opts);
+      // The grant result is the session itself.
+      if (g.status === "granted") writeFileSync(sessionFile, JSON.stringify(serializeSession(g), null, 2) + "\n", { mode: 0o600 });
+      console.log(json({ status: g.status, legs: g.legs, keyHash: g.keyHash, expiry: new Date(opts.expiry * 1000).toISOString(), saved: g.status === "granted" }));
+      return;
+    }
     default:
-      console.log("commands: status | send-celo <to> <amount> | approve-cngn <amount> | seed <usdt> [--go]");
+      console.log("commands: status | send-celo <to> <amount> | approve-cngn <amount> | seed <usdt> [--go] | grant [--go]");
   }
 }
 

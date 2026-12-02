@@ -27,6 +27,14 @@
       "via": "Textile",
       "approvalTx": "0x6f7d42a121bfcd37969d238f01234fdc6471265b28aa3d5da1fa5712bfeafd63",
       "swapTx": "0x63df75e25214ac589fcd072265abc23c8c75e9fc3e330b6378292895a7f9687f"
+    },
+    "agentKey": {
+      "signer": "0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd",
+      "grantTx": "0x5aeb51f5c13b02558458aa2d932dfc45be826a3836359f9d17257ef29db4cc21",
+      "expires": "2026-12-16T21:25:23Z",
+      "permissions": "agent/src/grant.ts",
+      "allowedCallTx": "0x858a4b3a54116f3629a72d0b0891bf62e83e1c451b7b244c2c99cf71b888ad79",
+      "refusedCall": "cNGN transfer out of the pool -> call_not_permitted"
     }
   }
 }
