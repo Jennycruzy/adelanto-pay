@@ -1,0 +1,19 @@
+{
+  "chainId": 42220,
+  "LoanBook": {
+    "address": "0xBA4A810B355186720Df9e26b284849050B50dEc2",
+    "deployTx": "0xdd5cea056401ca225638ae5948700732e1634588a1911bacd72d6754399ab5c8",
+    "block": 84345560,
+    "source": "contracts/src/LoanBook.sol (Sourcify exact match)",
+    "pool": "0xc6972969D87914DB0a2B5533b9f948dC5a139518",
+    "settings": {
+      "feeBps": 150,
+      "securityBps": 12500,
+      "settleBelowBps": 11000,
+      "minLoan": "500 cNGN",
+      "maxLoan": "3000 cNGN",
+      "dailyCap": "10000 cNGN",
+      "maxTerm": "30 days"
+    }
+  }
+}

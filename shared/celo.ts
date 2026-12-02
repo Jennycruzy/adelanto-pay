@@ -22,3 +22,6 @@ export const DECIMALS: Record<keyof typeof TOKENS, number> = {
 /** Textile FX settlement contract on Celo. */
 export const TEXTILE_REACTOR: Address = "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3";
 export const TEXTILE_API = "https://api.textilecredit.com/v2";
+
+/** ADELANTO LoanBook on Celo (deployments/celo.json). */
+export const LOAN_BOOK: Address = "0xBA4A810B355186720Df9e26b284849050B50dEc2";
