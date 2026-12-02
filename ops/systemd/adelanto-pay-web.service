@@ -1,0 +1,15 @@
+[Unit]
+Description=ADELANTO pay: MiniPay app, API and proof page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/adelanto-pay
+EnvironmentFile=/etc/adelanto-pay/env
+ExecStart=/home/ubuntu/.nvm/versions/node/v24.22.1/bin/node web/server.ts
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

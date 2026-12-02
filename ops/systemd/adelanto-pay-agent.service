@@ -1,0 +1,17 @@
+[Unit]
+Description=ADELANTO pay: lending agent (acts only through its Altana session key)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/adelanto-pay
+EnvironmentFile=/etc/adelanto-pay/env
+ExecStart=/home/ubuntu/.nvm/versions/node/v24.22.1/bin/node agent/src/main.ts
+Restart=always
+RestartSec=10
+KillSignal=SIGTERM
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target

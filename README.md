@@ -23,6 +23,17 @@ Built on Celo mainnet:
 | LoanBook contract | [`0xBA4A810B355186720Df9e26b284849050B50dEc2`](https://celo.blockscout.com/address/0xBA4A810B355186720Df9e26b284849050B50dEc2) (source verified) |
 | Agent wallet (Altana, lending pool) | [`0xc6972969D87914DB0a2B5533b9f948dC5a139518`](https://celoscan.io/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518) |
 
+## How it runs
+
+| Part | Where |
+|---|---|
+| `contracts/src/LoanBook.sol` | Loans, security and repayment rules, on Celo |
+| `agent/src/main.ts` | The agent: reads each request, checks it (`agent/src/decide.ts`), pays or refuses through its Altana session key |
+| `agent/src/rate.ts` | Naira rate from Textile FX, with the Uniswap pool beside it |
+| `web/server.ts` | The MiniPay app, its API and the [proof page](https://pay.adelanto.space/proof) |
+| `web/client/app.ts` | The app in the browser: two tagged transactions per loan, signed in MiniPay |
+| `ops/systemd/` | The two services on the server |
+
 ## Attribution
 
 Every transaction carries the ERC-8021 code `celo_3708d0f73f0f`, derived from this repository's name (`shared/tag.ts`).
@@ -33,6 +44,8 @@ Every transaction carries the ERC-8021 code `celo_3708d0f73f0f`, derived from th
 npm install
 npm run typecheck
 npm test
+npm run build          # bundles the app into web/public/app.js
+node web/server.ts     # http://127.0.0.1:8805, no secrets needed to start
 ```
 
 Settings are read from the environment; `.env.example` lists them. Nothing needs a secret to build or test.

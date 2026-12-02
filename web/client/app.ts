@@ -270,6 +270,7 @@ async function start() {
     await connect();
     $("who").textContent = short(account!);
     $("connect").classList.add("hidden");
+    $("connect-proof").classList.add("hidden");
     $("app").classList.remove("hidden");
     await refresh();
   } catch (e: any) {
