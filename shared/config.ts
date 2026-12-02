@@ -5,3 +5,6 @@ export const PORT = Number(process.env.PORT ?? 8805);
 
 /** Textile partner key (tx_live_…). Without it, firm quotes need a TakerControl signature. */
 export const textileApiKey = (): string | undefined => process.env.TEXTILE_API_KEY || undefined;
+
+/** RPC the browser uses for reads and receipts (the wallet signs and sends). */
+export const PUBLIC_RPC = process.env.PUBLIC_RPC ?? "https://forno.celo.org";

@@ -12,7 +12,7 @@ import { loanBookAbi } from "../shared/abi.ts";
 import { LOAN_BOOK, TOKENS } from "../shared/celo.ts";
 import { TAG } from "../shared/tag.ts";
 import { BOOK, loanTerms } from "../shared/terms.ts";
-import { PORT, PUBLIC_URL } from "../shared/config.ts";
+import { PORT, PUBLIC_RPC, PUBLIC_URL } from "../shared/config.ts";
 import { proofPage } from "./proof.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
@@ -55,6 +55,7 @@ async function status() {
     usdt: TOKENS.USDT,
     cngn: TOKENS.cNGN,
     tag: TAG,
+    rpc: PUBLIC_RPC,
     agentId: AGENT_ID,
     rate: rate && { rate: rate.rate, venue: rate.venue, textile: rate.textile, uniswap: rate.uniswap, at: rate.at },
     poolCngn,

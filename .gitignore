@@ -8,3 +8,4 @@ cache/
 broadcast/
 dist/
 .DS_Store
+web/public/app.js

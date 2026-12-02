@@ -1,1 +1,79 @@
-<!doctype html><title>ADELANTO</title>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>ADELANTO · Pay in naira, keep your dollars</title>
+  <meta name="description" content="Pay anyone in naira from your MiniPay dollars. Your agent pays the loan back from the next dollars you receive.">
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main>
+  <header class="top">
+    <span class="brand">ADELANTO</span>
+    <span class="pill" id="who">Not connected</span>
+  </header>
+
+  <section id="connect" class="card">
+    <h1>Pay in naira now. Keep your dollars.</h1>
+    <p class="muted">Pay anyone in naira (cNGN) from your MiniPay dollars. A little of your USDT is held as security, and the loan closes from the next dollars you receive.</p>
+    <button id="connect-btn">Connect wallet</button>
+    <p class="status" id="connect-status"></p>
+  </section>
+
+  <section id="app" class="hidden">
+    <div class="card">
+      <div class="muted">Your dollars</div>
+      <div class="balance" id="usdt">–</div>
+      <div class="row"><span>Naira in this wallet</span><span id="cngn">–</span></div>
+      <div class="row"><span>You can borrow now</span><span id="available">–</span></div>
+      <div class="row"><span>Today's rate</span><span id="rate">–</span></div>
+      <p class="note" id="cngn-note"></p>
+    </div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" aria-selected="true" data-tab="pay">Pay someone</button>
+      <button role="tab" aria-selected="false" data-tab="loans">My loans</button>
+      <button role="tab" aria-selected="false" data-tab="received">Received</button>
+    </div>
+
+    <section data-panel="pay">
+      <form id="pay-form" class="card" autocomplete="off">
+        <label for="recipient">Pay to (Celo or MiniPay address)</label>
+        <input id="recipient" placeholder="0x…" inputmode="text" spellcheck="false" required>
+        <label for="amount">Amount in naira</label>
+        <input id="amount" class="amount" type="number" inputmode="decimal" min="500" step="1" placeholder="1000" required>
+        <p class="note" id="amount-note"></p>
+        <label for="days">Pay back within</label>
+        <select id="days">
+          <option value="7">7 days</option>
+          <option value="14">14 days</option>
+          <option value="30" selected>30 days</option>
+        </select>
+        <button type="submit" id="review-btn">Review</button>
+      </form>
+
+      <div id="review" class="card hidden">
+        <h2 style="margin-top:0">Before you sign</h2>
+        <ul class="plain" id="review-lines"></ul>
+        <button id="confirm-btn">Pay now</button>
+        <button id="back-btn" class="secondary">Change</button>
+        <p class="status" id="pay-status"></p>
+      </div>
+    </section>
+
+    <section data-panel="loans" class="hidden">
+      <div class="card"><ul class="plain" id="loans"><li class="muted">No loans yet.</li></ul></div>
+    </section>
+
+    <section data-panel="received" class="hidden">
+      <div class="card"><ul class="plain" id="received"><li class="muted">Nothing received through ADELANTO yet.</li></ul></div>
+    </section>
+
+    <p class="note">Every payout, refusal and repayment is on <a href="/proof">the proof page</a>.</p>
+  </section>
+</main>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
