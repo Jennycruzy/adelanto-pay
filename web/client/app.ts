@@ -5,6 +5,7 @@ import { encodeFunctionData, decodeFunctionResult, erc20Abi, concatHex, getAddre
 import { toDataSuffix } from "@celo/attribution-tags";
 import { loanBookAbi } from "../../shared/abi.ts";
 import { naira, dollars, loanTerms } from "../../shared/terms.ts";
+import { feedbackCall, REPUTATION } from "../../shared/reputation.ts";
 
 type Status = {
   rpc: string;
@@ -21,7 +22,7 @@ type Loan = {
 type Check = { key: string; ok: boolean; text: string };
 type AgentAction = { id: number; at: number; kind: string; ok: boolean; tx: string | null; reason: string | null; detail: { checks?: Check[]; decision?: string } | null };
 type AgentView = { loan: Loan | null; actions: AgentAction[]; agent: { id: number; key: string; lastTick: number } };
-type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; borrowed: Loan[]; received: Loan[] };
+type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; borrowed: Loan[]; received: Loan[]; rated: number[] };
 type Terms = { principal: string; fee: string; debt: string; security: string; floorRate: string; autoRepayMax: string; approve: string; rate: string; termDays: number; venue: string };
 
 const EXPLORER = "https://celo.blockscout.com";
@@ -140,17 +141,17 @@ async function connect(): Promise<Address> {
 }
 
 /** One tagged transaction to LoanBook or USDT; waits for the receipt. */
-async function send(to: Address, data: Hex, step: string): Promise<Hex> {
-  if (![cfg.loanBook, cfg.usdt].map((a) => a.toLowerCase()).includes(to.toLowerCase())) throw new Error("unexpected destination");
+async function send(to: Address, data: Hex, step: string, status = "pay-status"): Promise<Hex> {
+  if (![cfg.loanBook, cfg.usdt, REPUTATION].map((a) => a.toLowerCase()).includes(to.toLowerCase())) throw new Error("unexpected destination");
   const from = account ?? (await connect());
   const input = concatHex([data, toDataSuffix(cfg.tag) as Hex]);
   // An estimate that reverts stops here, before anything is signed. The margin covers
   // paying the network fee in a stablecoin, as MiniPay does; only gas used is charged.
   const est = await pub.estimateGas({ account: from, to, data: input });
   const gas = (est * 125n) / 100n + 80_000n;
-  say("pay-status", `${step}: confirm in your wallet…`);
+  say(status, `${step}: confirm in your wallet…`);
   const hash: Hex = await eth.request({ method: "eth_sendTransaction", params: [{ from, to, data: input, gas: `0x${gas.toString(16)}` }] });
-  say("pay-status", `${step}: waiting for Celo…`);
+  say(status, `${step}: waiting for Celo…`);
   const receipt = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
   if (receipt.status !== "success") throw new Error(`${step} failed on chain (${txLink(hash)})`);
   return hash;
@@ -175,6 +176,10 @@ function renderMe() {
   $("loans").innerHTML = me.borrowed.length
     ? me.borrowed.map(loanLine).join("")
     : `<li class="muted">No loans yet.</li>`;
+  $("loans").querySelectorAll<HTMLButtonElement>(".rate-agent .star").forEach((b) => {
+    b.addEventListener("mouseenter", () => b.parentElement!.style.setProperty("--lit", b.dataset.stars!));
+    b.addEventListener("click", () => rateAgent(b));
+  });
   $("loans").querySelectorAll<HTMLDetailsElement>("details.checks").forEach((d) =>
     d.addEventListener("toggle", async () => {
       if (!d.open || d.dataset.loaded) return;
@@ -199,7 +204,7 @@ function loanLine(l: Loan): string {
   const words: Record<string, string> = {
     requested: "Waiting for the agent",
     active: BigInt(l.repaid) > 0n ? `Paid. ${naira(BigInt(l.repaid))} repaid, ${naira(owed)} left by ${due}` : `Paid. ${naira(owed)} left to repay by ${due}`,
-    closed: "Repaid. Security returned.",
+    closed: "Repaid from your dollars. Security returned; your savings stayed in dollars.",
     rejected: `Not paid${l.reason ? `: ${l.reason}` : ""}. Security returned.`,
     cancelled: "Cancelled. Security returned.",
     settled: "Closed from security.",
@@ -207,12 +212,35 @@ function loanLine(l: Loan): string {
   const links = [txLink(l.requested_tx, "asked"), l.paid_tx && txLink(l.paid_tx, "paid"), l.ended_tx && txLink(l.ended_tx, "ended")].filter(Boolean).join(" · ");
   const working = l.status === "requested" ? "" : `<details class="checks" data-tx="${l.requested_tx}"><summary>What the agent checked</summary><ol class="agent-lines"></ol></details>`;
   const label: Record<string, string> = { requested: "Waiting", active: "Paid", closed: "Repaid", rejected: "Not paid", cancelled: "Cancelled", settled: "Settled" };
-  return `<li class="loan"><div><span class="amt">${naira(BigInt(l.principal))}</span> <span class="muted">to ${short(l.recipient)}</span></div><div><span class="tag ${l.status}">${label[l.status] ?? l.status}</span> <span class="muted">${words[l.status] ?? l.status}</span></div><span class="note">Loan #${l.id} · ${links}</span>${working}</li>`;
+  const rate =
+    l.status === "closed" && !rated.has(l.id)
+      ? `<div class="rate-agent" data-loan="${l.id}"><span class="muted">Rate the agent on ERC-8004:</span> ${[1, 2, 3, 4, 5].map((n) => `<button class="star" data-stars="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}<span class="note" id="rate-status-${l.id}"></span></div>`
+      : "";
+  return `<li class="loan"><div><span class="amt">${naira(BigInt(l.principal))}</span> <span class="muted">to ${short(l.recipient)}</span></div><div><span class="tag ${l.status}">${label[l.status] ?? l.status}</span> <span class="muted">${words[l.status] ?? l.status}</span></div><span class="note">Loan #${l.id} · ${links}</span>${rate}${working}</li>`;
+}
+
+/** Loans this wallet has rated (from the chain, plus any rated in this visit). */
+const rated = new Set<number>();
+
+async function rateAgent(b: HTMLButtonElement) {
+  const box = b.closest<HTMLElement>(".rate-agent")!;
+  const id = Number(box.dataset.loan);
+  const stars = Number(b.dataset.stars);
+  box.querySelectorAll("button").forEach((x) => ((x as HTMLButtonElement).disabled = true));
+  try {
+    const hash = await send(REPUTATION, feedbackCall(BigInt(id), stars), "Rating", `rate-status-${id}`);
+    rated.add(id);
+    box.innerHTML = `<span class="muted">You rated the agent ${"★".repeat(stars)} on ERC-8004 · ${txLink(hash)}</span>`;
+  } catch (e: any) {
+    say(`rate-status-${id}`, isRejection(e) ? "Cancelled in the wallet." : String(e?.shortMessage ?? e?.message ?? e), isRejection(e) ? "warn" : "bad");
+    box.querySelectorAll("button").forEach((x) => ((x as HTMLButtonElement).disabled = false));
+  }
 }
 
 async function refresh() {
   if (!account) return;
   [cfg, me] = await Promise.all([api<Status>("/api/status"), api<Me>(`/api/me?address=${account}`)]);
+  for (const id of me.rated ?? []) rated.add(id);
   renderMe();
 }
 

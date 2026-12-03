@@ -106,7 +106,8 @@ async function me(url: URL) {
   const actions = borrowed.length
     ? (db.prepare(`SELECT * FROM actions WHERE loan_id IN (${borrowed.map(() => "?").join(",")}) ORDER BY id DESC`).all(...borrowed.map((l) => l.id)) as any[])
     : [];
-  return { address: who, usdt, cngn, allowance, open, available: PERSON_LIMIT > open ? PERSON_LIMIT - open : 0n, borrowed, received, actions };
+  const rated = (facts.ratings ?? []).filter((r) => r.counts && r.client.toLowerCase() === lower).map((r) => r.loanId);
+  return { address: who, usdt, cngn, allowance, open, available: PERSON_LIMIT > open ? PERSON_LIMIT - open : 0n, borrowed, received, actions, rated };
 }
 
 /**
