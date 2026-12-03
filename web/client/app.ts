@@ -4,13 +4,14 @@
 import { encodeFunctionData, decodeFunctionResult, erc20Abi, concatHex, getAddress, isAddress, type Address, type Hex } from "viem";
 import { toDataSuffix } from "@celo/attribution-tags";
 import { loanBookAbi } from "../../shared/abi.ts";
-import { naira, dollars } from "../../shared/terms.ts";
+import { naira, dollars, loanTerms } from "../../shared/terms.ts";
 
 type Status = {
   rpc: string;
   pool: Address; loanBook: Address; usdt: Address; cngn: Address; tag: string;
   rate?: { rate: string; venue: string; textile?: string; uniswap?: string };
-  poolCngn: string; paidToday: string; dailyCap: string;
+  poolCngn: string; poolUsdt: string; paidToday: string; dailyCap: string;
+  paid: { loans: number; medianSeconds: number | null };
   limits: { minLoan: string; maxLoan: string; person: string; maxTermDays: number; requestTtl: number };
 };
 type Loan = {
@@ -58,6 +59,43 @@ const pub = {
   },
 };
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+
+// ---------------------------------------------------------------- motion
+
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const tweens = new WeakMap<HTMLElement, number>();
+/** Counts a number up (or down) to its new value, so a change is seen, not just shown. */
+function countTo(el: HTMLElement, to: number, fmt: (n: number) => string, ms = 900) {
+  const from = Number(el.dataset.value ?? 0);
+  el.dataset.value = String(to);
+  if (reduced || from === to) return void (el.textContent = fmt(to));
+  cancelAnimationFrame(tweens.get(el) ?? 0);
+  const t0 = performance.now();
+  const step = (t: number) => {
+    const k = Math.min(1, (t - t0) / ms);
+    const e = 1 - Math.pow(1 - k, 4);
+    el.textContent = fmt(from + (to - from) * e);
+    if (k < 1) tweens.set(el, requestAnimationFrame(step));
+  };
+  tweens.set(el, requestAnimationFrame(step));
+}
+const fmtNaira = (n: number) => `₦${n.toLocaleString("en-NG", { maximumFractionDigits: n < 100 ? 2 : 0 })}`;
+const fmtNaira2 = (n: number) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtDollars = (n: number) => `$${n.toFixed(2)}`;
+const units = (v: string | bigint) => Number(v) / 1e6;
+
+/** A ripple from where the finger landed, on every button. */
+document.addEventListener("pointerdown", (e) => {
+  const b = (e.target as HTMLElement).closest("button");
+  if (!b || reduced || b.closest(".tabs")) return;
+  const r = b.getBoundingClientRect();
+  const d = Math.max(r.width, r.height);
+  const dot = document.createElement("span");
+  dot.className = "ripple";
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+  b.appendChild(dot);
+  setTimeout(() => dot.parentNode?.removeChild(dot), 650);
+});
 
 let cfg: Status;
 let account: Address | null = null;
@@ -122,9 +160,9 @@ async function send(to: Address, data: Hex, step: string): Promise<Hex> {
 
 function renderMe() {
   if (!me || !cfg) return;
-  $("usdt").textContent = dollars(BigInt(me.usdt));
-  $("cngn").textContent = naira(BigInt(me.cngn));
-  $("available").textContent = naira(BigInt(me.available));
+  countTo($("usdt"), units(me.usdt), fmtDollars, 1100);
+  countTo($("cngn"), units(me.cngn), fmtNaira2);
+  countTo($("available"), units(me.available), fmtNaira);
   $("rate").textContent = cfg.rate ? `${perDollar(cfg.rate.rate)} · ${cfg.rate.venue === "textile" ? "Textile FX" : "Uniswap"}` : "unavailable";
   $("cngn-note").textContent = BigInt(me.cngn) > 0n ? "MiniPay lists dollars only, so your naira (cNGN) shows here." : "";
   const max = BigInt(me.available) < BigInt(cfg.limits.maxLoan) ? BigInt(me.available) : BigInt(cfg.limits.maxLoan);
@@ -168,7 +206,8 @@ function loanLine(l: Loan): string {
   };
   const links = [txLink(l.requested_tx, "asked"), l.paid_tx && txLink(l.paid_tx, "paid"), l.ended_tx && txLink(l.ended_tx, "ended")].filter(Boolean).join(" · ");
   const working = l.status === "requested" ? "" : `<details class="checks" data-tx="${l.requested_tx}"><summary>What the agent checked</summary><ol class="agent-lines"></ol></details>`;
-  return `<li><b>${naira(BigInt(l.principal))}</b> to ${short(l.recipient)}<br><span class="muted">${words[l.status] ?? l.status}</span><br><span class="note">Loan #${l.id} · ${links}</span>${working}</li>`;
+  const label: Record<string, string> = { requested: "Waiting", active: "Paid", closed: "Repaid", rejected: "Not paid", cancelled: "Cancelled", settled: "Settled" };
+  return `<li class="loan"><div><span class="amt">${naira(BigInt(l.principal))}</span> <span class="muted">to ${short(l.recipient)}</span></div><div><span class="tag ${l.status}">${label[l.status] ?? l.status}</span> <span class="muted">${words[l.status] ?? l.status}</span></div><span class="note">Loan #${l.id} · ${links}</span>${working}</li>`;
 }
 
 async function refresh() {
@@ -177,9 +216,40 @@ async function refresh() {
   renderMe();
 }
 
+function placeMarker() {
+  const on = document.querySelector<HTMLButtonElement>('[data-tab][aria-selected="true"]');
+  const m = $("tab-marker");
+  if (!on || !m) return;
+  m.style.width = `${on.offsetWidth}px`;
+  m.style.transform = `translateX(${on.offsetLeft - 4}px)`;
+}
+
 function showTab(name: string) {
   document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === name)));
-  document.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => p.classList.toggle("hidden", p.dataset.panel !== name));
+  document.querySelectorAll<HTMLElement>("[data-panel]").forEach((p) => {
+    const on = p.dataset.panel === name;
+    p.classList.toggle("hidden", !on);
+    if (on) {
+      p.classList.toggle("panel-in", false);
+      void p.offsetWidth;
+      p.classList.toggle("panel-in", true);
+    }
+  });
+  placeMarker();
+}
+addEventListener("resize", placeMarker);
+
+/** Live preview under the amount: what this loan holds and costs, before Review. */
+function previewAmount() {
+  const out = $("amount-preview");
+  const amount = Number(($("amount") as HTMLInputElement).value);
+  if (!cfg?.rate || !amount) return void (out.innerHTML = "");
+  try {
+    const t = loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, BigInt(cfg.rate.rate), Number(($("days") as HTMLSelectElement).value));
+    out.innerHTML = `<span>Security <b>${dollars(t.security)}</b></span><span>Fee <b>${naira(t.fee)}</b></span><span>Repay <b>${naira(t.debt)}</b></span>`;
+  } catch {
+    out.innerHTML = `<span>Between ₦500 and ₦3,000</span>`;
+  }
 }
 
 // ---------------------------------------------------------------- pay someone
@@ -222,6 +292,7 @@ async function confirmPay() {
   const { terms, recipient } = pending;
   const btn = $<HTMLButtonElement>("confirm-btn");
   btn.disabled = true;
+  btn.classList.toggle("busy", true);
   try {
     const allowance = await pub.allowance(cfg.usdt, account, cfg.loanBook);
     if (allowance < BigInt(terms.approve)) {
@@ -241,6 +312,7 @@ async function confirmPay() {
     say("pay-status", isRejection(e) ? "Cancelled in the wallet. Nothing was sent." : String(e?.shortMessage ?? e?.message ?? e), isRejection(e) ? "warn" : "bad");
   } finally {
     btn.disabled = false;
+    btn.classList.toggle("busy", false);
   }
 }
 
@@ -354,7 +426,10 @@ async function waitForAnswer(requestTx: string) {
       if (v) {
         const r = agentLines(v, terms, recipient, requestTx);
         render(r.lines);
+        $("agent-progress").style.width = `${Math.min(100, r.done ? 100 : (r.lines.length / 14) * 100)}%`;
         if (r.done) {
+          panel.classList.add("done");
+          if (r.paid && v.loan) landed(v.loan, terms, Math.round((Date.now() - started) / 1000));
           pending = null;
           finished();
           refresh().catch(() => {});
@@ -370,6 +445,19 @@ async function waitForAnswer(requestTx: string) {
   }
 }
 
+/** The payout reached the person: the big moment, with the numbers that matter. */
+function landed(l: Loan, terms: Terms, secs: number) {
+  $("agent").classList.add("paid");
+  $("agent").querySelector(".agent-id b")!.textContent = "Done";
+  $("landed-amount").dataset.value = "0";
+  countTo($("landed-amount"), units(l.principal), fmtNaira, 1200);
+  const took = l.paid_at ? l.paid_at - l.requested_at : secs;
+  $("landed-to").innerHTML = `reached ${short(l.recipient)} in ${took} seconds`;
+  const notSold = Number(terms.principal) / Number(terms.rate);
+  $("landed-kept").textContent = `You kept ${fmtDollars(notSold)} in dollars instead of selling it`;
+  setTimeout(() => $("landed").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }), 300);
+}
+
 /** After an answer: the review gives way to one button that starts a new payment. */
 function finished() {
   $("again-btn").classList.remove("hidden");
@@ -382,6 +470,10 @@ function resetPay() {
   $("back-btn").textContent = "Change";
   if (!pending) ($("pay-form") as HTMLFormElement).reset();
   $("agent").classList.add("hidden");
+  $("agent").classList.toggle("done", false);
+  $("agent").classList.toggle("paid", false);
+  $("agent").querySelector(".agent-id b")!.textContent = "The agent is on it";
+  $("agent-progress").style.width = "0";
   $("again-btn").classList.add("hidden");
   $("agent-lines").innerHTML = "";
   say("pay-status", "");
@@ -392,15 +484,56 @@ function resetPay() {
 async function start() {
   try {
     await connect();
-    $("who").textContent = short(account!);
+    $("who-text").textContent = short(account!);
     $("connect").classList.add("hidden");
     $("connect-proof").classList.add("hidden");
     $("app").classList.remove("hidden");
     await refresh();
+    requestAnimationFrame(placeMarker);
   } catch (e: any) {
     say("connect-status", String(e?.message ?? e), "bad");
   }
 }
+
+// ---------------------------------------------------------------- landing: live calculator
+
+let calcTimer: number | undefined;
+function calc() {
+  if (!cfg?.rate) return;
+  const amount = Number(($("calc-amount") as HTMLInputElement).value);
+  try {
+    const t = loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, BigInt(cfg.rate.rate), 30);
+    countTo($("calc-security"), units(t.security), (n) => n.toFixed(2), 600);
+    countTo($("calc-fee"), units(t.fee), fmtNaira2, 600);
+    countTo($("calc-debt"), units(t.debt), fmtNaira2, 600);
+  } catch {
+    $("calc-security").textContent = "₦500–3,000";
+  }
+}
+async function landing() {
+  try {
+    cfg = await api<Status>("/api/status");
+  } catch {
+    return;
+  }
+  if (cfg.rate) countTo($("calc-rate"), units(cfg.rate.rate), (n) => `₦${n.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} per $1`, 1200);
+  const poolNaira = units(cfg.poolCngn) + (cfg.rate ? (units(cfg.poolUsdt) * Number(cfg.rate.rate)) / 1e6 : 0);
+  countTo($("fact-pool"), poolNaira, fmtNaira, 1400);
+  if (cfg.paid?.medianSeconds) {
+    $("fact-speed").textContent = `${cfg.paid.medianSeconds} s`;
+    $("fact-speed-note").textContent = `from asking to paid, over ${cfg.paid.loans} loan${cfg.paid.loans === 1 ? "" : "s"}`;
+  }
+  calc();
+}
+$("calc-amount").addEventListener("input", () => {
+  clearTimeout(calcTimer);
+  calcTimer = window.setTimeout(calc, 120);
+});
+$("amount").addEventListener("input", previewAmount);
+$("days").addEventListener("change", previewAmount);
+if (!eth?.isMiniPay) landing();
+// Rates move: refresh the numbers every 30 s while the page is open.
+setInterval(() => (account ? refresh().catch(() => {}) : landing()), 30_000);
 
 $("connect-btn").addEventListener("click", start);
 $("pay-form").addEventListener("submit", review);
