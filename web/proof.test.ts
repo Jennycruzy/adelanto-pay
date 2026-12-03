@@ -25,6 +25,16 @@ test("a day-limit refusal the agent met on mainnet is listed under the productio
   assert.match(html, /pool sale past the day's limit/);
 });
 
+test("auto-repay decisions read in plain words, collected or not", () => {
+  const db = fresh();
+  logAction(db, { kind: "collect", loanId: 1, ok: true, tx: "0xabc", detail: { inflow: "400000", collected: "400000", rate: "1448000000", venue: "textile" } });
+  logAction(db, { kind: "collect", loanId: 1, ok: false, reason: "rate below your floor", detail: { inflow: "1000000" } });
+  const html = proofPage(db);
+  assert.match(html, /Auto-repay: \$0\.40 arrived, collected \$0\.40/);
+  assert.match(html, /Auto-repay: \$1\.00 arrived, nothing collected/);
+  assert.match(html, /rate below your floor/);
+});
+
 test("the proof page includes the key section", () => {
   assert.match(proofPage(fresh()), /The agent's key/);
 });

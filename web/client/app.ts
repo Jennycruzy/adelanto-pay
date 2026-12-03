@@ -198,7 +198,7 @@ function loanLine(l: Loan): string {
   const due = l.due_at ? new Date(l.due_at * 1000).toLocaleDateString("en-NG", { day: "numeric", month: "short" }) : "";
   const words: Record<string, string> = {
     requested: "Waiting for the agent",
-    active: `Paid. ${naira(owed)} left to repay by ${due}`,
+    active: BigInt(l.repaid) > 0n ? `Paid. ${naira(BigInt(l.repaid))} repaid, ${naira(owed)} left by ${due}` : `Paid. ${naira(owed)} left to repay by ${due}`,
     closed: "Repaid. Security returned.",
     rejected: `Not paid${l.reason ? `: ${l.reason}` : ""}. Security returned.`,
     cancelled: "Cancelled. Security returned.",

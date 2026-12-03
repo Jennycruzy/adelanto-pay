@@ -87,6 +87,7 @@ export function proofPage(db: Db): string {
         : a.kind === "reject" ? `Refused: ${esc(d.reason ?? "")}`
         : a.kind === "convert" ? (a.ok ? `Bought ${naira(BigInt(d.bought ?? 0))} for ${dollars(BigInt(d.sold ?? 0))} on Textile FX` : `Textile FX could not fill: ${esc(a.reason ?? "")}; ${esc(d.fallback ?? "")}`)
         : a.kind === "treasury" ? (a.ok ? `Pool: sold ${naira(BigInt(d.sold ?? 0))} for ${dollars(BigInt(d.bought ?? 0))} on Textile FX, kept ₦3,000 for loans` : `Pool: held ${naira(BigInt(d.sold ?? 0))} in naira (${esc(a.reason ?? "")})`)
+        : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
       return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : "Pool"}</td><td>${what}</td>
         <td>${a.ok ? "Done" : `Failed${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
