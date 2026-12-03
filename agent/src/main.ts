@@ -6,11 +6,12 @@ import { altana, altanaPreTagged } from "./altana.ts";
 import { buyNaira, type Executor } from "./convert.ts";
 import { loadSession } from "./session.ts";
 import { chainClient } from "./chain.ts";
-import { openDb, setMeta, type LoanRow } from "./db.ts";
+import { logAction, openDb, setMeta, type LoanRow } from "./db.ts";
 import { syncOnce } from "./indexer.ts";
 import { currentRate } from "./rate.ts";
 import { decide, PERSON_LIMIT } from "./decide.ts";
 import { answer } from "./answer.ts";
+import { plan, toDollars } from "./treasury.ts";
 import { loanBookAbi } from "../../shared/abi.ts";
 import { LOAN_BOOK, TOKENS } from "../../shared/celo.ts";
 
@@ -24,6 +25,8 @@ const busy = new Set<number>();
 const recent = new Map<number, number>();
 const RECENT_MS = 90_000;
 let lastRateLog = 0;
+let nextPoolCheck = 0;
+const POOL_EVERY_MS = 10 * 60_000;
 let stopping = false;
 
 const read = <T>(functionName: string, args: unknown[], address: Address = LOAN_BOOK, abi: any = loanBookAbi) =>
@@ -68,7 +71,7 @@ async function tick() {
     lastRateLog = now;
   }
   setMeta(db, "agent_tick", String(now));
-  if (!open.length) return;
+  if (!open.length) return managePool(rate?.uniswap);
 
   const block = await chainClient.getBlock();
   const chainNow = Number(block.timestamp);
@@ -109,6 +112,22 @@ async function tick() {
     };
     await answer(db, loan, ctx, { venue: rate?.venue, textile: rate?.textile, uniswap: rate?.uniswap }, sendFor(loan, d.act), buy);
   }
+}
+
+/** Between loans: keep a small naira buffer and turn the rest back into dollars on Textile FX. */
+async function managePool(uniswap: bigint | undefined) {
+  if (Date.now() < nextPoolCheck || stopping) return;
+  nextPoolCheck = Date.now() + POOL_EVERY_MS;
+  const dayStart = Math.floor(Date.now() / 86_400_000) * 86_400;
+  const done = db.prepare("SELECT detail FROM actions WHERE kind = 'treasury' AND ok = 1 AND at >= ?").all(dayStart) as { detail: string }[];
+  const convertedToday = done.reduce((t, r) => t + BigInt(JSON.parse(r.detail).sold ?? 0), 0n);
+  const poolCngn = await read<bigint>("balanceOf", [pool], TOKENS.cNGN, erc20Abi);
+  const naira = plan(poolCngn, convertedToday);
+  if (!naira) return;
+  const r = await toDollars(pool, naira, uniswap, execute);
+  console.log(`pool: convert ₦${Number(naira) / 1e6} -> ${r.ok ? `$${Number(r.bought) / 1e6} ${r.tx}` : r.reason}`);
+  if (r.ok) logAction(db, { kind: "treasury", ok: true, tx: r.tx, detail: { venue: "textile", sold: r.sold, bought: r.bought, rate: r.rate, uniswap: r.uniswap, approvalTx: r.approvalTx, rfqId: r.rfqId, poolCngn } });
+  else logAction(db, { kind: "treasury", ok: false, reason: r.reason, detail: { sold: r.sold, textile: r.textile, uniswap: r.uniswap, poolCngn } });
 }
 
 async function run() {
