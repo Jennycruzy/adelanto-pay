@@ -30,6 +30,7 @@
     },
     "agentKey": {
       "signer": "0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd",
+      "keyHash": "0xb5302415b6e684094418f116d8bb08a01d5ad9e0d9ce90fea1e79a5edfc8c15c",
       "grantTx": "0x5aeb51f5c13b02558458aa2d932dfc45be826a3836359f9d17257ef29db4cc21",
       "expires": "2026-12-16T21:25:23Z",
       "permissions": "agent/src/grant.ts",
