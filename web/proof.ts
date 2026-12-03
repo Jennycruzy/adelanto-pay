@@ -148,7 +148,7 @@ export function proofPage(db: Db, facts: Facts = {}): string {
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
       return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : "Pool"}</td><td>${what}</td>
-        <td>${a.ok ? "Done" : a.kind === "treasury" ? "Kept in naira, tried again later" : a.kind === "convert" ? "Paid from naira on hand" : a.kind === "collect" ? "Nothing taken" : `Not done${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
+        <td>${a.ok ? "Done" : a.kind === "treasury" ? "Kept in naira, tried again later" : a.kind === "convert" ? "Paid from naira on hand" : a.kind === "collect" ? `Nothing taken${a.reason ? `: ${esc(a.reason)}` : ""}` : `Not done${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
         <td class="num">${rateText(d.rate)}${d.venue ? ` <span class="muted">${esc(d.venue)}</span>` : ""}</td><td>${tx(a.tx)}</td></tr>`;
     })
     .join("");
