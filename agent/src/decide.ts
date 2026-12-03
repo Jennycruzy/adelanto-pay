@@ -1,6 +1,6 @@
 // What the agent does with a loan request. Pure: everything it needs is passed in,
 // so every rule is tested. A refusal sends the borrower's security straight back.
-import { BOOK, securityCovers } from "../../shared/terms.ts";
+import { BOOK, BPS, RATE_SCALE, securityCovers, naira, dollars } from "../../shared/terms.ts";
 import type { LoanRow } from "./db.ts";
 
 export const REQUEST_TTL = 600; // seconds, as in LoanBook
@@ -40,4 +40,56 @@ export function decide(loan: Pick<LoanRow, "principal" | "fee" | "security" | "f
   if (!securityCovers(BigInt(loan.security), debt, c.rate)) return { act: "reject", reason: "security short" };
   if (principal < BOOK.minLoan || principal > BOOK.maxLoan) return { act: "reject", reason: "amount out of range" };
   return { act: "disburse", rate: c.rate };
+}
+
+/** One line of the agent's working, shown to the borrower as it happens. */
+export type Check = { key: string; ok: boolean; text: string };
+export type RateInfo = { venue?: string; textile?: bigint; uniswap?: bigint };
+
+const n = (v: bigint) => naira(v);
+const perDollar = (r: bigint) => `${naira(r)}/$`;
+
+/**
+ * The agent's working for one request, in the order decide() applies its rules,
+ * with the real numbers it used. Every check is evaluated, so a refusal shows
+ * what passed as well as what failed.
+ */
+export function explain(
+  loan: Pick<LoanRow, "principal" | "fee" | "security" | "floor_rate" | "requested_at">,
+  c: Context,
+  r: RateInfo = {},
+): Check[] {
+  const principal = BigInt(loan.principal);
+  const debt = principal + BigInt(loan.fee);
+  const security = BigInt(loan.security);
+  const floor = BigInt(loan.floor_rate);
+  const age = Math.max(0, c.now - loan.requested_at);
+  const window = REQUEST_TTL - SEND_MARGIN;
+  const checks: Check[] = [];
+
+  checks.push({ key: "fresh", ok: age <= window, text: age <= window ? `Request is ${age} s old, inside the ${Math.round(REQUEST_TTL / 60)}-minute window` : `Request is ${age} s old, past the ${Math.round(REQUEST_TTL / 60)}-minute window` });
+
+  const venues = [r.textile ? `Textile FX ${perDollar(r.textile)}` : "Textile FX no quote", r.uniswap ? `Uniswap ${perDollar(r.uniswap)}` : "Uniswap no quote"].join(", ");
+  if (c.rate) {
+    checks.push({ key: "rate", ok: true, text: `Naira rate: ${venues}. Using ${r.venue === "uniswap" ? "Uniswap" : "Textile FX"}: ${perDollar(c.rate)}` });
+    checks.push({ key: "floor", ok: c.rate >= floor, text: c.rate >= floor ? `Rate is above your floor of ${perDollar(floor)}` : `Rate is below your floor of ${perDollar(floor)}` });
+    const worth = (security * c.rate) / RATE_SCALE;
+    const needed = (debt * BOOK.securityBps) / BPS;
+    checks.push({ key: "security", ok: securityCovers(security, debt, c.rate), text: `Your security ${dollars(security)} is worth ${n(worth)}; the loan needs ${n(needed)} (125% of ${n(debt)})` });
+  } else {
+    checks.push({ key: "rate", ok: false, text: `No naira rate yet (${venues})` });
+  }
+
+  const personAfter = c.borrowerOpen + principal;
+  checks.push({ key: "person", ok: personAfter <= c.personLimit, text: `Your open loans ${n(c.borrowerOpen)} + this ${n(principal)} = ${n(personAfter)}; your limit is ${n(c.personLimit)}` });
+
+  const dayAfter = c.paidToday + principal;
+  checks.push({ key: "daily", ok: dayAfter <= c.dailyCap, text: `Lent today ${n(c.paidToday)} + this ${n(principal)} = ${n(dayAfter)}; the daily cap is ${n(c.dailyCap)}` });
+
+  const poolOk = c.poolCngn >= principal && c.poolAllowance >= principal;
+  checks.push({ key: "pool", ok: poolOk, text: `Lending pool holds ${n(c.poolCngn)}; this loan needs ${n(principal)}` });
+
+  const inRange = principal >= BOOK.minLoan && principal <= BOOK.maxLoan;
+  checks.push({ key: "amount", ok: inRange, text: `Amount ${n(principal)} is ${inRange ? "within" : "outside"} ${n(BOOK.minLoan)}–${n(BOOK.maxLoan)}` });
+  return checks;
 }

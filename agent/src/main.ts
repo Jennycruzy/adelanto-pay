@@ -1,14 +1,15 @@
 // The ADELANTO agent. Every few seconds: copy new LoanBook events, read the pool
 // and today's rate, and answer each open request through the agent's Altana
 // session key (it can do nothing else). Every decision is written down.
-import { encodeFunctionData, erc20Abi, stringToHex, type Address, type Hex } from "viem";
+import { erc20Abi, type Address, type Hex } from "viem";
 import { altana } from "./altana.ts";
 import { loadSession } from "./session.ts";
 import { chainClient } from "./chain.ts";
-import { openDb, logAction, setMeta, type LoanRow } from "./db.ts";
+import { openDb, setMeta, type LoanRow } from "./db.ts";
 import { syncOnce } from "./indexer.ts";
 import { currentRate } from "./rate.ts";
 import { decide, PERSON_LIMIT } from "./decide.ts";
+import { answer } from "./answer.ts";
 import { loanBookAbi } from "../../shared/abi.ts";
 import { LOAN_BOOK, TOKENS } from "../../shared/celo.ts";
 
@@ -27,19 +28,23 @@ let stopping = false;
 const read = <T>(functionName: string, args: unknown[], address: Address = LOAN_BOOK, abi: any = loanBookAbi) =>
   chainClient.readContract({ address, abi, functionName, args } as any) as Promise<T>;
 
-async function act(loan: LoanRow, kind: "disburse" | "reject", data: Hex, detail: Record<string, unknown>) {
-  busy.add(loan.id);
-  try {
-    const r = await altana.execute({ session, calls: [{ to: LOAN_BOOK, value: 0n, data }] });
-    logAction(db, { kind, loanId: loan.id, ok: r.status === "CONFIRMED", tx: r.transactionHash, detail });
-    if (r.status === "CONFIRMED") recent.set(loan.id, Date.now());
-    console.log(`${kind} loan ${loan.id}: ${r.status} ${r.transactionHash}`);
-  } catch (e: any) {
-    logAction(db, { kind, loanId: loan.id, ok: false, reason: e?.code ?? "error", detail: { ...detail, error: String(e?.message ?? e).slice(0, 300) } });
-    console.error(`${kind} loan ${loan.id} failed: ${e?.code ?? ""} ${String(e?.message ?? e).slice(0, 200)}`);
-  } finally {
-    busy.delete(loan.id);
-  }
+/** Sends one LoanBook call through the agent's Altana session key: the only key it has. */
+function sendFor(loan: LoanRow, kind: string) {
+  return async (data: Hex) => {
+    busy.add(loan.id);
+    try {
+      const r = await altana.execute({ session, calls: [{ to: LOAN_BOOK, value: 0n, data }] });
+      const ok = r.status === "CONFIRMED";
+      if (ok) recent.set(loan.id, Date.now());
+      console.log(`${kind} loan ${loan.id}: ${r.status} ${r.transactionHash}`);
+      return { ok, tx: r.transactionHash, code: ok ? undefined : String(r.status) };
+    } catch (e: any) {
+      console.error(`${kind} loan ${loan.id} failed: ${e?.code ?? ""} ${String(e?.message ?? e).slice(0, 200)}`);
+      return { ok: false, code: e?.code ?? "error", error: String(e?.message ?? e).slice(0, 300) };
+    } finally {
+      busy.delete(loan.id);
+    }
+  };
 }
 
 async function tick() {
@@ -70,7 +75,7 @@ async function tick() {
     const borrowerOpen = BigInt(
       (db.prepare("SELECT COALESCE(SUM(CAST(principal AS INTEGER)), 0) s FROM loans WHERE borrower = ? AND id != ? AND status IN ('requested', 'active')").get(loan.borrower, loan.id) as { s: number | bigint }).s,
     );
-    const d = decide(loan, {
+    const ctx = {
       now: chainNow,
       rate: rate?.rate,
       poolCngn: poolCngn - committed,
@@ -79,14 +84,11 @@ async function tick() {
       dailyCap,
       borrowerOpen,
       personLimit: PERSON_LIMIT,
-    });
-    const detail = { rate: rate?.rate, venue: rate?.venue, textile: rate?.textile, uniswap: rate?.uniswap, poolCngn, borrowerOpen };
-    if (d.act === "disburse") {
-      committed += BigInt(loan.principal);
-      await act(loan, "disburse", encodeFunctionData({ abi: loanBookAbi, functionName: "disburse", args: [BigInt(loan.id), d.rate] }), detail);
-    } else if (d.act === "reject") {
-      await act(loan, "reject", encodeFunctionData({ abi: loanBookAbi, functionName: "reject", args: [BigInt(loan.id), stringToHex(d.reason, { size: 32 })] }), { ...detail, reason: d.reason });
-    }
+    };
+    const d = decide(loan, ctx);
+    if (d.act === "wait") continue;
+    if (d.act === "disburse") committed += BigInt(loan.principal);
+    await answer(db, loan, ctx, { venue: rate?.venue, textile: rate?.textile, uniswap: rate?.uniswap }, sendFor(loan, d.act));
   }
 }
 

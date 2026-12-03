@@ -27,7 +27,7 @@ const STATUS: Record<string, string> = {
 
 export function proofPage(db: Db): string {
   const loans = db.prepare("SELECT * FROM loans ORDER BY id DESC").all() as LoanRow[];
-  const actions = db.prepare("SELECT * FROM actions ORDER BY id DESC LIMIT 200").all() as any[];
+  const actions = db.prepare("SELECT * FROM actions WHERE kind != 'checked' ORDER BY id DESC LIMIT 200").all() as any[];
   const rate = db.prepare("SELECT * FROM rates ORDER BY at DESC LIMIT 1").get() as any;
   const paid = loans.filter((l) => l.paid_tx);
   const total = paid.reduce((s, l) => s + BigInt(l.principal), 0n);

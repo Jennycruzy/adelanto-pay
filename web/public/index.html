@@ -62,6 +62,15 @@
         <button id="back-btn" class="secondary">Change</button>
         <p class="status" id="pay-status"></p>
       </div>
+
+      <div id="agent" class="card agent hidden" aria-live="polite">
+        <div class="agent-head">
+          <span><b>The agent</b> <span class="muted">· ERC-8004 #10212</span></span>
+          <span class="clock" id="agent-clock">0 s</span>
+        </div>
+        <ol class="agent-lines" id="agent-lines"></ol>
+        <button id="again-btn" class="secondary hidden">Pay someone else</button>
+      </div>
     </section>
 
     <section data-panel="loans" class="hidden">

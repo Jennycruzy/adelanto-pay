@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide, PERSON_LIMIT, REQUEST_TTL, SEND_MARGIN, type Context } from "./decide.ts";
+import { decide, explain, PERSON_LIMIT, REQUEST_TTL, SEND_MARGIN, type Context } from "./decide.ts";
 import { loanTerms } from "../../shared/terms.ts";
 
 const RATE = 1_441_000_000n;
@@ -40,4 +40,31 @@ test("loans that are not open requests are left alone", () => {
 
 test("a person exactly at the limit is still served", () => {
   assert.equal(decide(loan, { ...ctx, borrowerOpen: PERSON_LIMIT - t.principal }).act, "disburse");
+});
+
+test("the working shows every check with real numbers, in rule order", () => {
+  const checks = explain(loan, ctx, { venue: "textile", textile: RATE, uniswap: 1_439_000_000n });
+  assert.deepEqual(checks.map((c) => c.key), ["fresh", "rate", "floor", "security", "person", "daily", "pool", "amount"]);
+  assert.ok(checks.every((c) => c.ok));
+  assert.match(checks[1].text, /Textile FX ₦1,441\/\$, Uniswap ₦1,439\/\$\. Using Textile FX/);
+  assert.match(checks.find((c) => c.key === "person")!.text, /₦0 \+ this ₦1,000 = ₦1,000; your limit is ₦2,000/);
+});
+
+test("a refused request shows what failed and what passed", () => {
+  const checks = explain(loan, { ...ctx, paidToday: 9_500_000_000n });
+  assert.equal(checks.find((c) => c.key === "daily")!.ok, false);
+  assert.equal(checks.find((c) => c.key === "pool")!.ok, true);
+  // The working agrees with the decision.
+  assert.deepEqual(decide(loan, { ...ctx, paidToday: 9_500_000_000n }), { act: "reject", reason: "over daily cap" });
+});
+
+test("every refusal reason has a failing check", () => {
+  const cases: [Partial<Context>, string][] = [
+    [{ now: 1_000 + REQUEST_TTL }, "fresh"],
+    [{ borrowerOpen: PERSON_LIMIT }, "person"],
+    [{ paidToday: 9_500_000_000n }, "daily"],
+    [{ poolCngn: 1n }, "pool"],
+    [{ rate: t.floorRate - 1n }, "floor"],
+  ];
+  for (const [c, key] of cases) assert.equal(explain(loan, { ...ctx, ...c }).find((x) => x.key === key)!.ok, false, key);
 });

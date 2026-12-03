@@ -81,3 +81,24 @@ table.kv th { width: 220px; }
   table.kv th, table.kv td { display: block; width: auto; border: 0; padding: 2px 0; }
   table.kv tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
 }
+
+/* The agent at work: one line per step, added as it happens. */
+.agent-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+.clock { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 14px; }
+.agent-lines { list-style: none; margin: 0; padding: 0; }
+.agent-lines li { display: grid; grid-template-columns: 22px 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px; animation: line-in 0.35s ease-out both; }
+.agent-lines li:first-child { border-top: 0; }
+.agent-lines li.sub { font-size: 14px; color: var(--muted); padding: 4px 0 4px 0; border-top: 0; }
+.agent-lines .mark { font-weight: 700; text-align: center; }
+.agent-lines .ok .mark, .agent-lines li.ok > .mark { color: var(--ok); }
+.agent-lines li.bad > .mark { color: var(--bad); }
+.agent-lines li.work > .mark::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: pulse 1s ease-in-out infinite; }
+.agent-lines li.final { font-weight: 600; }
+.agent-lines li.final.ok { color: var(--ok); }
+.agent-lines li.final.bad { color: var(--warn); }
+details.checks { margin-top: 6px; }
+details.checks summary { cursor: pointer; font-size: 14px; color: var(--brand); }
+details.checks .agent-lines li { font-size: 14px; animation: none; }
+@keyframes line-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .agent-lines li, .agent-lines li.work > .mark::before { animation: none; } }

@@ -15,8 +15,11 @@ type Status = {
 };
 type Loan = {
   id: number; borrower: string; recipient: string; principal: string; fee: string; security: string; status: string;
-  repaid: string; requested_at: number; requested_tx: string; paid_tx: string | null; due_at: number | null; ended_tx: string | null; reason: string | null;
+  repaid: string; requested_at: number; requested_tx: string; paid_at: number | null; paid_tx: string | null; due_at: number | null; ended_tx: string | null; reason: string | null;
 };
+type Check = { key: string; ok: boolean; text: string };
+type AgentAction = { id: number; at: number; kind: string; ok: boolean; tx: string | null; reason: string | null; detail: { checks?: Check[]; decision?: string } | null };
+type AgentView = { loan: Loan | null; actions: AgentAction[]; agent: { id: number; key: string; lastTick: number } };
 type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; borrowed: Loan[]; received: Loan[] };
 type Terms = { principal: string; fee: string; debt: string; security: string; floorRate: string; autoRepayMax: string; approve: string; rate: string; termDays: number; venue: string };
 
@@ -134,6 +137,17 @@ function renderMe() {
   $("loans").innerHTML = me.borrowed.length
     ? me.borrowed.map(loanLine).join("")
     : `<li class="muted">No loans yet.</li>`;
+  $("loans").querySelectorAll<HTMLDetailsElement>("details.checks").forEach((d) =>
+    d.addEventListener("toggle", async () => {
+      if (!d.open || d.dataset.loaded) return;
+      d.dataset.loaded = "1";
+      const v = await api<AgentView>(`/api/agent?tx=${d.dataset.tx}`).catch(() => null);
+      const checks = v?.actions.find((a) => a.kind === "checked")?.detail?.checks ?? [];
+      d.querySelector("ol")!.innerHTML = checks.length
+        ? checks.map((c) => `<li class="${c.ok ? "ok" : "bad"}"><span class="mark">${c.ok ? "✓" : "✗"}</span><span>${esc(c.text)}</span></li>`).join("")
+        : `<li><span></span><span class="muted">No working recorded for this loan.</span></li>`;
+    }),
+  );
   $("received").innerHTML = me.received.length
     ? me.received
         .map((l) => `<li><b>${naira(BigInt(l.principal))}</b> from ${short(l.borrower)} · ${l.paid_tx ? txLink(l.paid_tx) : ""}</li>`)
@@ -153,7 +167,8 @@ function loanLine(l: Loan): string {
     settled: "Closed from security.",
   };
   const links = [txLink(l.requested_tx, "asked"), l.paid_tx && txLink(l.paid_tx, "paid"), l.ended_tx && txLink(l.ended_tx, "ended")].filter(Boolean).join(" · ");
-  return `<li><b>${naira(BigInt(l.principal))}</b> to ${short(l.recipient)}<br><span class="muted">${words[l.status] ?? l.status}</span><br><span class="note">Loan #${l.id} · ${links}</span></li>`;
+  const working = l.status === "requested" ? "" : `<details class="checks" data-tx="${l.requested_tx}"><summary>What the agent checked</summary><ol class="agent-lines"></ol></details>`;
+  return `<li><b>${naira(BigInt(l.principal))}</b> to ${short(l.recipient)}<br><span class="muted">${words[l.status] ?? l.status}</span><br><span class="note">Loan #${l.id} · ${links}</span>${working}</li>`;
 }
 
 async function refresh() {
@@ -221,7 +236,6 @@ async function confirmPay() {
       }),
       "Step 2 of 2, ask for the loan",
     );
-    say("pay-status", `Asked (${txLink(hash)}). The agent is checking it…`);
     await waitForAnswer(hash);
   } catch (e: any) {
     say("pay-status", isRejection(e) ? "Cancelled in the wallet. Nothing was sent." : String(e?.shortMessage ?? e?.message ?? e), isRejection(e) ? "warn" : "bad");
@@ -230,28 +244,123 @@ async function confirmPay() {
   }
 }
 
-async function waitForAnswer(requestTx: string) {
-  for (let i = 0; i < 90; i++) {
-    await new Promise((r) => setTimeout(r, 4_000));
-    await refresh().catch(() => {});
-    const l = me?.borrowed.find((x) => x.requested_tx.toLowerCase() === requestTx.toLowerCase());
-    if (!l || l.status === "requested") continue;
-    if (l.paid_tx) {
-      say("pay-status", `Paid ✓ ${naira(BigInt(l.principal))} reached ${short(l.recipient)} (${txLink(l.paid_tx)}).`, "ok");
-    } else {
-      say("pay-status", `Not paid: ${l.reason ?? l.status}. Your security came back${l.ended_tx ? ` (${txLink(l.ended_tx)})` : ""}.`, "warn");
-    }
-    pending = null;
-    finished();
-    return;
+// ---------------------------------------------------------------- the agent at work
+
+type Line = { key: string; cls: string; mark: string; html: string };
+const esc = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** Lines for one request, from what is on chain and what the agent wrote down. */
+function agentLines(v: AgentView, terms: Terms, recipient: Address, requestTx: string): { lines: Line[]; done: boolean; paid: boolean } {
+  const lines: Line[] = [
+    { key: "asked", cls: "ok", mark: "✓", html: `You asked for ${naira(BigInt(terms.principal))} to ${short(recipient)} · ${txLink(requestTx)}` },
+  ];
+  const l = v.loan;
+  if (!l) {
+    lines.push({ key: "seen", cls: "work", mark: "", html: "Waiting for the agent to see your request on Celo…" });
+    return { lines, done: false, paid: false };
   }
-  say("pay-status", "Still waiting for the agent. Check My loans in a minute.", "warn");
+  lines.push({ key: "seen", cls: "ok", mark: "✓", html: `The agent picked up loan #${l.id}` });
+  const checked = v.actions.find((a) => a.kind === "checked");
+  const result = [...v.actions].reverse().find((a) => a.kind === "disburse" || a.kind === "reject");
+  if (!checked && l.status === "requested") {
+    lines.push({ key: "checking", cls: "work", mark: "", html: "Checking the rate, your security, your limit and the pool…" });
+    return { lines, done: false, paid: false };
+  }
+  for (const c of checked?.detail?.checks ?? []) {
+    lines.push({ key: `c-${c.key}`, cls: c.ok ? "ok" : "bad", mark: c.ok ? "✓" : "✗", html: esc(c.text) });
+  }
+  const paying = checked?.detail?.decision === "disburse" || !!l.paid_tx;
+  if (l.paid_tx) {
+    lines.push({ key: "act", cls: "ok", mark: "✓", html: `Paid ${short(l.recipient)} from the lending pool through the agent's Altana key · ${txLink(l.paid_tx)}` });
+  } else if (l.status === "rejected" || l.status === "cancelled") {
+    lines.push({ key: "act", cls: "ok", mark: "✓", html: `Sent your security back${l.ended_tx ? ` · ${txLink(l.ended_tx)}` : ""}` });
+  } else if (result && !result.ok) {
+    lines.push({ key: "act", cls: "work", mark: "", html: "The first try did not go through. The agent is trying again…" });
+  } else {
+    lines.push({
+      key: "act",
+      cls: "work",
+      mark: "",
+      html: paying
+        ? `Paying ${naira(BigInt(l.principal))} to ${short(l.recipient)} through the agent's Altana key (it can call LoanBook, Textile FX and Uniswap, nothing else)…`
+        : `Refusing: ${esc(checked?.reason ?? "")}. Sending your security back…`,
+    });
+  }
+  const done = l.status !== "requested";
+  if (done) {
+    const secs = l.paid_at ? Math.max(1, l.paid_at - l.requested_at) : 0;
+    lines.push(
+      l.paid_tx
+        ? { key: "final", cls: "final ok", mark: "✓", html: `Paid ✓ ${naira(BigInt(l.principal))} reached ${short(l.recipient)}${secs ? ` ${secs} s after you asked` : ""}.` }
+        : { key: "final", cls: "final bad", mark: "!", html: `Not paid: ${esc(l.reason ?? l.status)}. Your security is back in your wallet.` },
+    );
+  }
+  return { lines, done, paid: !!l.paid_tx };
+}
+
+/** Shows lines one after another, so each step can be read as it lands. */
+function lineRenderer(el: HTMLElement) {
+  let shown: Line[] = [];
+  let queue: Line[] = [];
+  let timer: number | undefined;
+  const draw = () => {
+    el.innerHTML = shown.map((x) => `<li class="${x.cls}" data-key="${x.key}"><span class="mark">${x.mark}</span><span>${x.html}</span></li>`).join("");
+  };
+  const step = () => {
+    const next = queue.shift();
+    if (next) {
+      shown.push(next);
+      draw();
+    }
+    timer = queue.length ? window.setTimeout(step, 380) : undefined;
+  };
+  return (lines: Line[]) => {
+    // Lines already on screen update in place; new ones join the queue.
+    const known = new Set(shown.map((x) => x.key));
+    shown = shown.map((x) => lines.find((y) => y.key === x.key) ?? x).filter((x) => lines.some((y) => y.key === x.key));
+    queue = lines.filter((x) => !known.has(x.key));
+    draw();
+    if (queue.length && timer === undefined) timer = window.setTimeout(step, 120);
+  };
+}
+
+async function waitForAnswer(requestTx: string) {
+  if (!pending) return;
+  const { terms, recipient } = pending;
+  const panel = $("agent");
+  // The request is on chain: the review has done its job, and the agent's work is now the screen.
+  $("review").classList.add("hidden");
+  panel.classList.remove("hidden");
+  say("pay-status", "");
+  const render = lineRenderer($("agent-lines"));
+  const started = Date.now();
+  const clock = window.setInterval(() => ($("agent-clock").textContent = `${Math.round((Date.now() - started) / 1000)} s`), 500);
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  try {
+    for (let i = 0; i < 240; i++) {
+      const v = await api<AgentView>(`/api/agent?tx=${requestTx}`).catch(() => null);
+      if (v) {
+        const r = agentLines(v, terms, recipient, requestTx);
+        render(r.lines);
+        if (r.done) {
+          pending = null;
+          finished();
+          refresh().catch(() => {});
+          return;
+        }
+      }
+      await new Promise((res) => setTimeout(res, 1_500));
+    }
+    $("agent-lines").insertAdjacentHTML("beforeend", `<li class="final bad"><span class="mark">!</span><span>Still waiting for the agent. Check My loans in a minute.</span></li>`);
+    finished();
+  } finally {
+    window.clearInterval(clock);
+  }
 }
 
 /** After an answer: the review gives way to one button that starts a new payment. */
 function finished() {
-  $("confirm-btn").classList.add("hidden");
-  $("back-btn").textContent = "Pay someone else";
+  $("again-btn").classList.remove("hidden");
 }
 
 function resetPay() {
@@ -260,6 +369,9 @@ function resetPay() {
   $("confirm-btn").classList.remove("hidden");
   $("back-btn").textContent = "Change";
   if (!pending) ($("pay-form") as HTMLFormElement).reset();
+  $("agent").classList.add("hidden");
+  $("again-btn").classList.add("hidden");
+  $("agent-lines").innerHTML = "";
   say("pay-status", "");
 }
 
@@ -282,6 +394,10 @@ $("connect-btn").addEventListener("click", start);
 $("pay-form").addEventListener("submit", review);
 $("confirm-btn").addEventListener("click", confirmPay);
 $("back-btn").addEventListener("click", resetPay);
+$("again-btn").addEventListener("click", () => {
+  pending = null;
+  resetPay();
+});
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab!)));
 
 // MiniPay connects on load, without a button.

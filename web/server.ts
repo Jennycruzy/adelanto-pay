@@ -17,6 +17,7 @@ import { proofPage } from "./proof.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_ID = 10212;
+const AGENT_KEY: Address = "0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd";
 const PUBLIC_DIR = new URL("./public/", import.meta.url).pathname;
 const db = openDb();
 
@@ -98,6 +99,24 @@ async function me(url: URL) {
   return { address: who, usdt, cngn, allowance, open, available: PERSON_LIMIT > open ? PERSON_LIMIT - open : 0n, borrowed, received, actions };
 }
 
+/**
+ * The agent's answer to one request, for the live view in the app: the loan as
+ * indexed from the chain, then each thing the agent wrote down about it.
+ */
+function agentView(url: URL) {
+  const tx = (url.searchParams.get("tx") ?? "").toLowerCase();
+  if (!/^0x[0-9a-f]{64}$/.test(tx)) throw new HttpError(400, "tx");
+  const loan = db.prepare("SELECT * FROM loans WHERE lower(requested_tx) = ?").get(tx) as LoanRow | undefined;
+  const actions = loan
+    ? (db.prepare("SELECT id, at, kind, ok, tx, reason, detail FROM actions WHERE loan_id = ? ORDER BY id").all(loan.id) as any[]).map((a) => ({
+        ...a,
+        ok: !!a.ok,
+        detail: a.detail ? JSON.parse(a.detail) : null,
+      }))
+    : [];
+  return { loan: loan ?? null, actions, agent: { id: AGENT_ID, key: AGENT_KEY, lastTick: Number(getMeta(db, "agent_tick") ?? 0) } };
+}
+
 class HttpError extends Error {
   status: number;
   constructor(status: number, message: string) {
@@ -128,6 +147,8 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return send(res, 200, await terms(url));
     case "/api/me":
       return send(res, 200, await me(url));
+    case "/api/agent":
+      return send(res, 200, agentView(url));
     case "/api/health":
       return send(res, 200, { ok: true, agentTick: Number(getMeta(db, "agent_tick") ?? 0) });
     case "/proof":
