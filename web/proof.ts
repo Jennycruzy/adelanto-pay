@@ -49,7 +49,11 @@ export function proofPage(db: Db): string {
   const actionRows = actions
     .map((a) => {
       const d = a.detail ? JSON.parse(a.detail) : {};
-      const what = a.kind === "disburse" ? "Paid the recipient" : a.kind === "reject" ? `Refused: ${esc(d.reason ?? "")}` : esc(a.kind);
+      const what =
+        a.kind === "disburse" ? "Paid the recipient"
+        : a.kind === "reject" ? `Refused: ${esc(d.reason ?? "")}`
+        : a.kind === "convert" ? (a.ok ? `Bought ${naira(BigInt(d.bought ?? 0))} for ${dollars(BigInt(d.sold ?? 0))} on Textile FX` : `Textile FX could not fill: ${esc(a.reason ?? "")}; ${esc(d.fallback ?? "")}`)
+        : esc(a.kind);
       return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : ""}</td><td>${what}</td>
         <td>${a.ok ? "Done" : `Failed${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
         <td class="num">${rateText(d.rate)}${d.venue ? ` <span class="muted">${esc(d.venue)}</span>` : ""}</td><td>${tx(a.tx)}</td></tr>`;
@@ -58,13 +62,16 @@ export function proofPage(db: Db): string {
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADELANTO · Proof</title><link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg"></head>
+<title>ADELANTO · Proof</title><meta name="theme-color" content="#0c2a1b">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
+<link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg"></head>
 <body class="proof"><main>
-<header class="top"><a class="brand" href="/">ADELANTO</a><span class="muted">Proof</span></header>
-<h1>Everything the agent did, on Celo</h1>
+<header class="top"><a class="brand" href="/">ADELANTO</a><span class="pill"><i class="live"></i>Live from Celo</span></header>
+<h1 class="rise">Everything the agent did, on Celo</h1>
 <p class="lede">Each loan, payout, refusal and repayment below is a transaction on Celo mainnet, read from the LoanBook contract. Every transaction from this app carries the attribution code <code>${esc(TAG)}</code>.</p>
 
-<section class="stats">
+<section class="stats rise d1">
   <div><b>${loans.length}</b><span>loan requests</span></div>
   <div><b>${naira(total)}</b><span>paid to recipients</span></div>
   <div><b>${borrowers}</b><span>borrowers</span></div>
@@ -87,7 +94,7 @@ export function proofPage(db: Db): string {
 <h2>Who acts</h2>
 <table class="kv"><tbody>
 <tr><th>LoanBook contract</th><td>${addr(LOAN_BOOK)} (source verified)</td></tr>
-<tr><th>Lending wallet (Altana)</th><td>${addr(POOL)}: holds the naira; never sends it except to a borrower's recipient through LoanBook</td></tr>
+<tr><th>Lending wallet (Altana)</th><td>${addr(POOL)}: the lender's own wallet. Keeps its money in dollars; for each loan the agent buys that loan's naira on Textile FX and pays it only to the borrower's recipient, through LoanBook</td></tr>
 <tr><th>Agent session key</th><td>${addr(AGENT_KEY)}: may call LoanBook, Textile FX and Uniswap only; at most 8 USDT and ₦10,000 a day; expires 16 Dec 2026; the lender can revoke it in one transaction</td></tr>
 <tr><th>Agent identity (ERC-8004)</th><td><a href="https://8004scan.io/agents/celo/10212">#10212</a></td></tr>
 <tr><th>Tokens</th><td>USD₮ ${addr(TOKENS.USDT)}, cNGN ${addr(TOKENS.cNGN)}</td></tr>
