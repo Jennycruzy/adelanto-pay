@@ -2,7 +2,8 @@
 // and today's rate, and answer each open request through the agent's Altana
 // session key (it can do nothing else). Every decision is written down.
 import { erc20Abi, type Address, type Hex } from "viem";
-import { altana } from "./altana.ts";
+import { altana, altanaPreTagged } from "./altana.ts";
+import { buyNaira, type Executor } from "./convert.ts";
 import { loadSession } from "./session.ts";
 import { chainClient } from "./chain.ts";
 import { openDb, setMeta, type LoanRow } from "./db.ts";
@@ -47,6 +48,16 @@ function sendFor(loan: LoanRow, kind: string) {
   };
 }
 
+/** Pool calls through the agent's session key. Textile swaps already carry our one merged tag. */
+const execute: Executor = async (calls, preTagged) => {
+  try {
+    const r = await (preTagged ? altanaPreTagged : altana).execute({ session, calls });
+    return { ok: r.status === "CONFIRMED", tx: r.transactionHash, code: r.status === "CONFIRMED" ? undefined : String(r.status) };
+  } catch (e: any) {
+    return { ok: false, code: e?.code ?? "error", error: String(e?.message ?? e).slice(0, 300) };
+  }
+};
+
 async function tick() {
   await syncOnce(db);
   const open = db.prepare("SELECT * FROM loans WHERE status = 'requested' ORDER BY id").all() as LoanRow[];
@@ -61,14 +72,16 @@ async function tick() {
 
   const block = await chainClient.getBlock();
   const chainNow = Number(block.timestamp);
-  const [poolCngn, poolAllowance, dailyCap, paidToday] = await Promise.all([
+  const [poolCngn, poolUsdt, poolAllowance, dailyCap, paidToday] = await Promise.all([
     read<bigint>("balanceOf", [pool], TOKENS.cNGN, erc20Abi),
+    read<bigint>("balanceOf", [pool], TOKENS.USDT, erc20Abi),
     read<bigint>("allowance", [pool, LOAN_BOOK], TOKENS.cNGN, erc20Abi),
     read<bigint>("dailyCap", []),
     read<bigint>("disbursedOnDay", [BigInt(Math.floor(chainNow / 86_400))]),
   ]);
 
   let committed = 0n; // naira this tick has already promised, so two requests cannot both take the last of the pool
+  let usdtLeft = poolUsdt; // dollars this tick has not yet converted
   for (const loan of open) {
     if (busy.has(loan.id) || stopping) continue;
     if (Date.now() - (recent.get(loan.id) ?? 0) < RECENT_MS) continue;
@@ -79,6 +92,7 @@ async function tick() {
       now: chainNow,
       rate: rate?.rate,
       poolCngn: poolCngn - committed,
+      poolUsdt: usdtLeft,
       poolAllowance: poolAllowance - committed,
       paidToday: paidToday + committed,
       dailyCap,
@@ -87,8 +101,13 @@ async function tick() {
     };
     const d = decide(loan, ctx);
     if (d.act === "wait") continue;
-    if (d.act === "disburse") committed += BigInt(loan.principal);
-    await answer(db, loan, ctx, { venue: rate?.venue, textile: rate?.textile, uniswap: rate?.uniswap }, sendFor(loan, d.act));
+    const buy = async (naira: bigint, r: bigint) => {
+      const b = await buyNaira(pool, naira, r, usdtLeft, execute);
+      if (b.ok) usdtLeft -= b.sold;
+      else committed += naira; // paid from naira on hand
+      return b;
+    };
+    await answer(db, loan, ctx, { venue: rate?.venue, textile: rate?.textile, uniswap: rate?.uniswap }, sendFor(loan, d.act), buy);
   }
 }
 

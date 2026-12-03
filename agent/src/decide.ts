@@ -13,6 +13,8 @@ export type Context = {
   now: number; // unix seconds
   rate?: bigint; // naira per dollar ×1e6, fresh
   poolCngn: bigint;
+  /** USD₮ in the pool the agent may convert to naira for this loan. */
+  poolUsdt?: bigint;
   poolAllowance: bigint; // cNGN the pool lets LoanBook move
   paidToday: bigint; // LoanBook.disbursedOnDay(today)
   dailyCap: bigint;
@@ -34,12 +36,20 @@ export function decide(loan: Pick<LoanRow, "principal" | "fee" | "security" | "f
   if (age > REQUEST_TTL - SEND_MARGIN) return { act: "reject", reason: "request expired" };
   if (c.borrowerOpen + principal > c.personLimit) return { act: "reject", reason: "over person limit" };
   if (c.paidToday + principal > c.dailyCap) return { act: "reject", reason: "over daily cap" };
-  if (c.poolCngn < principal || c.poolAllowance < principal) return { act: "reject", reason: "pool low" };
+  if (c.poolAllowance < principal) return { act: "reject", reason: "pool low" };
   if (!c.rate) return { act: "wait", reason: "no rate yet" };
+  if (!poolCanFund(principal, c)) return { act: "reject", reason: "pool low" };
   if (c.rate < BigInt(loan.floor_rate)) return { act: "reject", reason: "rate below floor" };
   if (!securityCovers(BigInt(loan.security), debt, c.rate)) return { act: "reject", reason: "security short" };
   if (principal < BOOK.minLoan || principal > BOOK.maxLoan) return { act: "reject", reason: "amount out of range" };
   return { act: "disburse", rate: c.rate };
+}
+
+/** The pool can pay from naira on hand, or from dollars it converts (1% spare for the conversion). */
+export function poolCanFund(principal: bigint, c: Pick<Context, "poolCngn" | "poolUsdt" | "rate">): boolean {
+  if (c.poolCngn >= principal) return true;
+  if (!c.rate || !c.poolUsdt) return false;
+  return (c.poolUsdt * c.rate) / RATE_SCALE >= (principal * 101n) / 100n;
 }
 
 /** One line of the agent's working, shown to the borrower as it happens. */
@@ -86,8 +96,9 @@ export function explain(
   const dayAfter = c.paidToday + principal;
   checks.push({ key: "daily", ok: dayAfter <= c.dailyCap, text: `Lent today ${n(c.paidToday)} + this ${n(principal)} = ${n(dayAfter)}; the daily cap is ${n(c.dailyCap)}` });
 
-  const poolOk = c.poolCngn >= principal && c.poolAllowance >= principal;
-  checks.push({ key: "pool", ok: poolOk, text: `Lending pool holds ${n(c.poolCngn)}; this loan needs ${n(principal)}` });
+  const poolOk = c.poolAllowance >= principal && poolCanFund(principal, c);
+  const held = c.poolUsdt ? `${n(c.poolCngn)} and ${dollars(c.poolUsdt)}` : n(c.poolCngn);
+  checks.push({ key: "pool", ok: poolOk, text: `Lending pool holds ${held}; this loan needs ${n(principal)}` });
 
   const inRange = principal >= BOOK.minLoan && principal <= BOOK.maxLoan;
   checks.push({ key: "amount", ok: inRange, text: `Amount ${n(principal)} is ${inRange ? "within" : "outside"} ${n(BOOK.minLoan)}–${n(BOOK.maxLoan)}` });

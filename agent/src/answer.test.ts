@@ -52,3 +52,29 @@ test("nothing is written while the agent waits for a rate", async () => {
   assert.equal(d.act, "wait");
   assert.equal(rows(db).length, 0);
 });
+
+test("the loan's naira is bought on Textile FX before the payout", async () => {
+  const db = openDb(":memory:");
+  const order: string[] = [];
+  await answer(db, loan, ctx, {}, async () => (order.push("disburse"), { ok: true, tx: "0xpaid" }), async (naira) => {
+    order.push("buy");
+    return { ok: true, venue: "textile", sold: 700_000n, bought: naira + 1n, rate: RATE, tx: "0xswap", rfqId: "r" };
+  });
+  assert.deepEqual(order, ["buy", "disburse"]);
+  assert.deepEqual(rows(db).map((x) => x.kind), ["checked", "convert", "disburse"]);
+});
+
+test("Textile cannot fill: pay from naira on hand, and say so", async () => {
+  const db = openDb(":memory:");
+  await answer(db, loan, ctx, {}, async () => ({ ok: true, tx: "0xpaid" }), async () => ({ ok: false, reason: "Textile FX makers are short of naira right now" }));
+  const r = rows(db);
+  assert.deepEqual(r.map((x) => x.kind), ["checked", "convert", "disburse"]);
+  assert.equal(JSON.parse(r[1].detail).fallback, "naira on hand");
+});
+
+test("Textile cannot fill and the pool has no naira: refused, security returned", async () => {
+  const db = openDb(":memory:");
+  const d = await answer(db, loan, { ...ctx, poolCngn: 0n, poolUsdt: 5_000_000n }, {}, async () => ({ ok: true, tx: "0xrej" }), async () => ({ ok: false, reason: "no quote" }));
+  assert.deepEqual(d, { act: "reject", reason: "pool low" });
+  assert.deepEqual(rows(db).map((x) => [x.kind, x.reason]), [["checked", null], ["convert", "no quote"], ["reject", "pool low"]]);
+});

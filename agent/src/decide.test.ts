@@ -68,3 +68,8 @@ test("every refusal reason has a failing check", () => {
   ];
   for (const [c, key] of cases) assert.equal(explain(loan, { ...ctx, ...c }).find((x) => x.key === key)!.ok, false, key);
 });
+
+test("a pool holding dollars can fund a loan it will convert", () => {
+  assert.equal(decide(loan, { ...ctx, poolCngn: 0n, poolUsdt: 1_000_000n }).act, "disburse");
+  assert.deepEqual(decide(loan, { ...ctx, poolCngn: 0n, poolUsdt: 100_000n }), { act: "reject", reason: "pool low" });
+});
