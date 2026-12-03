@@ -270,6 +270,18 @@ function agentLines(v: AgentView, terms: Terms, recipient: Address, requestTx: s
     lines.push({ key: `c-${c.key}`, cls: c.ok ? "ok" : "bad", mark: c.ok ? "✓" : "✗", html: esc(c.text) });
   }
   const paying = checked?.detail?.decision === "disburse" || !!l.paid_tx;
+  const convert = v.actions.find((a) => a.kind === "convert");
+  if (paying && convert) {
+    const c = convert.detail as any;
+    lines.push(
+      convert.ok
+        ? { key: "convert", cls: "ok", mark: "✓", html: `Bought ${naira(BigInt(c.bought))} for ${dollars(BigInt(c.sold))} on Textile FX for this loan · ${txLink(convert.tx!)}` }
+        : { key: "convert", cls: "ok", mark: "✓", html: `Textile FX could not fill this size (${esc(convert.reason ?? "")}). ${c?.fallback === "naira on hand" ? "Paying from naira already in the pool." : "No naira on hand to pay from."}` },
+    );
+  } else if (paying && !l.paid_tx) {
+    lines.push({ key: "convert", cls: "work", mark: "", html: `Buying ${naira(BigInt(l.principal))} on Textile FX for this loan…` });
+    return { lines, done: false, paid: false };
+  }
   if (l.paid_tx) {
     lines.push({ key: "act", cls: "ok", mark: "✓", html: `Paid ${short(l.recipient)} from the lending pool through the agent's Altana key · ${txLink(l.paid_tx)}` });
   } else if (l.status === "rejected" || l.status === "cancelled") {
