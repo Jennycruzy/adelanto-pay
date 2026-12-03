@@ -1,14 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { concat, type Hex } from "viem";
 import { toDataSuffix } from "@celo/attribution-tags";
-import { REPO, TAG, TAG_SUFFIX, carriesTag } from "./tag.ts";
+import { TAG, TAG_SUFFIX, carriesTag } from "./tag.ts";
 
-test("tag is derived from the repository slug", () => {
-  const expected = "celo_" + createHash("sha256").update(REPO.toLowerCase()).digest("hex").slice(0, 12);
-  assert.equal(TAG, expected);
-  assert.equal(TAG, "celo_3708d0f73f0f");
+test("tag is the code Loops House assigned to this entry", () => {
+  assert.equal(TAG, "celo_522446ba46fb");
+  // Same bytes `loops project get` prints as the entry's dataSuffix.
+  assert.equal(TAG_SUFFIX, "0x63656c6f5f353232343436626134366662110080218021802180218021802180218021");
 });
 
 test("tagged calldata is recognised", () => {

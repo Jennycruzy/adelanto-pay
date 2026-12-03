@@ -36,7 +36,7 @@ Built on Celo mainnet:
 
 ## Attribution
 
-Every transaction carries the ERC-8021 code `celo_3708d0f73f0f`, derived from this repository's name (`shared/tag.ts`).
+Every transaction carries the ERC-8021 code `celo_522446ba46fb`, the code Loops House assigned to this entry (`shared/tag.ts`).
 
 ## Develop
 
