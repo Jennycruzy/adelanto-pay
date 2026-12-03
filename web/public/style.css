@@ -282,6 +282,23 @@ body.proof h1 { font-size: clamp(36px, 6vw, 64px); }
   table.kv tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--line); }
 }
 
+/* ------------------------------------------------------------ wide screens: headline beside the calculator */
+@media (min-width: 900px) {
+  main:has(#connect:not(.hidden)) { max-width: 1120px; padding-top: 20px; }
+  #connect { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px 56px; align-items: center; min-height: 72vh; }
+  #connect h1 { font-size: clamp(64px, 6.6vw, 96px); }
+  #connect .hero-copy { font-size: 20px; max-width: 520px; }
+  #connect .facts { grid-column: 1 / -1; grid-template-columns: 1fr 1fr 2fr; }
+  #connect .fact.wide { grid-column: auto; }
+  #connect-proof { text-align: center; }
+  body:has(#connect:not(.hidden)) {
+    background: radial-gradient(70% 60% at 100% 0%, rgba(198, 243, 107, 0.28) 0%, rgba(198, 243, 107, 0) 60%),
+      radial-gradient(50% 50% at 0% 100%, rgba(0, 135, 81, 0.10) 0%, rgba(0, 135, 81, 0) 70%), var(--paper);
+    background-attachment: fixed;
+  }
+  .calc { box-shadow: 0 30px 60px -30px rgba(12, 42, 27, 0.35); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
 }
