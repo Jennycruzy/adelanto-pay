@@ -77,3 +77,13 @@ test("no money moves on an unlimited approval, a strange contract or no firm quo
     assert.equal(sent.length, 0);
   }
 });
+
+test("when Textile holds the naira for an earlier quote, says when to try again", async () => {
+  const q = quoter();
+  q.firmQuote = async () => ({ ok: false, status: 400, error: { code: "invalid_request", details: { reason: "insufficient_funds", retryAfterMs: 48056 } } });
+  const { sent, exec } = recorder();
+  const r = await toDollars(POOL, N(9_000), UNI, exec, q);
+  assert.equal(r.ok, false);
+  assert.equal(!r.ok && r.retryAfterMs, 48056);
+  assert.equal(sent.length, 0);
+});

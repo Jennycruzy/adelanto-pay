@@ -50,7 +50,7 @@ export function checkSellQuote(q: FirmQuote, pool: Address, naira: bigint, floor
 
 export type Converted =
   | { ok: true; sold: bigint; bought: bigint; rate: bigint; uniswap?: bigint; tx: string; approvalTx?: string; rfqId: string }
-  | { ok: false; reason: string; sold?: bigint; textile?: string; uniswap?: bigint };
+  | { ok: false; reason: string; sold?: bigint; textile?: string; uniswap?: bigint; error?: unknown; retryAfterMs?: number };
 
 export type SellQuoter = { preview: typeof preview; firmQuote: (taker: Address, sell: Address, buy: Address, amount: bigint) => ReturnType<typeof firmQuote> };
 const live: SellQuoter = { preview, firmQuote: (t, s, b, a) => firmQuote(t, s, b, a) };
@@ -64,7 +64,10 @@ export async function toDollars(pool: Address, naira: bigint, uniswap: bigint | 
   if (BigInt(textile) < floor) return { ok: false, reason: "Textile FX pays fewer dollars than the market", sold: naira, textile, uniswap };
 
   const f = await quoter.firmQuote(pool, TOKENS.cNGN, TOKENS.USDT, naira);
-  if (!f.ok) return { ok: false, reason: "Textile FX would not give a firm quote", sold: naira, textile, uniswap };
+  if (!f.ok) {
+    const retry = Number(f.error?.details?.retryAfterMs);
+    return { ok: false, reason: "Textile FX would not give a firm quote", sold: naira, textile, uniswap, error: f.error, retryAfterMs: retry > 0 ? retry : undefined };
+  }
   const bad = checkSellQuote(f.quote, pool, naira, floor);
   if (bad) return { ok: false, reason: bad, sold: naira, textile, uniswap };
 

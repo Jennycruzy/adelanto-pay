@@ -127,7 +127,11 @@ async function managePool(uniswap: bigint | undefined) {
   const r = await toDollars(pool, naira, uniswap, execute);
   console.log(`pool: convert ₦${Number(naira) / 1e6} -> ${r.ok ? `$${Number(r.bought) / 1e6} ${r.tx}` : r.reason}`);
   if (r.ok) logAction(db, { kind: "treasury", ok: true, tx: r.tx, detail: { venue: "textile", sold: r.sold, bought: r.bought, rate: r.rate, uniswap: r.uniswap, approvalTx: r.approvalTx, rfqId: r.rfqId, poolCngn } });
-  else logAction(db, { kind: "treasury", ok: false, reason: r.reason, detail: { sold: r.sold, textile: r.textile, uniswap: r.uniswap, poolCngn } });
+  else {
+    logAction(db, { kind: "treasury", ok: false, reason: r.reason, detail: { sold: r.sold, textile: r.textile, uniswap: r.uniswap, poolCngn, error: r.error } });
+    // Textile holds a quoted amount for a few minutes; try again as soon as it says the hold ends.
+    if (r.retryAfterMs) nextPoolCheck = Date.now() + r.retryAfterMs + 5_000;
+  }
 }
 
 async function run() {
