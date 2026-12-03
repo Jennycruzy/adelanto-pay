@@ -35,6 +35,43 @@
       "permissions": "agent/src/grant.ts",
       "allowedCallTx": "0x858a4b3a54116f3629a72d0b0891bf62e83e1c451b7b244c2c99cf71b888ad79",
       "refusedCall": "cNGN transfer out of the pool -> call_not_permitted"
+    },
+    "revokeRun": {
+      "at": "2026-12-02T13:41:51Z",
+      "wallet": "0xc6972969D87914DB0a2B5533b9f948dC5a139518",
+      "key": "one allowed address, 0.5 CELO a day, 2-day expiry",
+      "steps": [
+        {
+          "step": "Key granted",
+          "ok": true,
+          "tx": "0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05"
+        },
+        {
+          "step": "0.05 CELO to the allowed address",
+          "ok": true,
+          "tx": "0x66a6b393f4b233628d07d4c56c3bc8c9296e14604f2d46bcb0aded9e29d8e0ba"
+        },
+        {
+          "step": "0.05 CELO to another address",
+          "ok": false,
+          "code": "call_not_permitted"
+        },
+        {
+          "step": "1 CELO to the allowed address (over the 0.5 a day limit)",
+          "ok": false,
+          "code": "spend_limit_exceeded"
+        },
+        {
+          "step": "Lender revokes the key",
+          "ok": true,
+          "tx": "0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4"
+        },
+        {
+          "step": "0.01 CELO to the allowed address after the revoke",
+          "ok": false,
+          "code": "key unknown"
+        }
+      ]
     }
   }
 }

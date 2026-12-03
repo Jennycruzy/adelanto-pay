@@ -1,5 +1,6 @@
 // Public proof page: every loan, every decision the agent made (refusals included),
 // and the rate it used, each with its transaction on Celo.
+import { readFileSync } from "node:fs";
 import type { Db, LoanRow } from "../agent/src/db.ts";
 import { LOAN_BOOK, TOKENS } from "../shared/celo.ts";
 import { TAG } from "../shared/tag.ts";
@@ -15,6 +16,38 @@ const addr = (a: string) => `<a href="${EXPLORER}/address/${esc(a)}">${esc(short
 const tx = (h?: string | null) => (h ? `<a href="${EXPLORER}/tx/${esc(h)}">${esc(h.slice(0, 10))}…</a>` : "");
 const when = (t?: number | null) => (t ? new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 const rateText = (r?: string | null) => (r ? `₦${(Number(r) / 1e6).toLocaleString("en-NG", { maximumFractionDigits: 2 })}` : "");
+
+/** The agent key's grant and the revoke run, as recorded in deployments/celo.json. */
+const SETUP = JSON.parse(readFileSync(new URL("../deployments/celo.json", import.meta.url), "utf8")).setup;
+
+const REFUSAL: Record<string, string> = {
+  call_not_permitted: "Refused by the wallet: not on the key's list of allowed calls",
+  spend_limit_exceeded: "Refused by the wallet: over the key's daily limit",
+  "key unknown": "Refused by the wallet: the key no longer exists",
+};
+
+/** What the agent's Altana key may do, what it was refused, and a key revoked in one transaction. */
+export function keySection(db: Db): string {
+  const k = SETUP.agentKey;
+  const capped = db
+    .prepare("SELECT at, kind, reason FROM actions WHERE ok = 0 AND reason LIKE '%limit is used up%' ORDER BY id DESC LIMIT 5")
+    .all() as any[];
+  const live = [
+    `<tr><td>Key granted by the lender</td><td>Done</td><td>${tx(k.grantTx)}</td></tr>`,
+    `<tr><td>Allowed call: approve USD₮ to Textile FX</td><td>Done</td><td>${tx(k.allowedCallTx)}</td></tr>`,
+    `<tr><td>Send cNGN out of the pool to any other address</td><td>${REFUSAL.call_not_permitted}</td><td class="muted">nothing sent</td></tr>`,
+    ...capped.map(
+      (a) => `<tr><td>${when(a.at)}: ${a.kind === "treasury" ? "pool sale" : "naira purchase"} past the day's limit</td><td>${REFUSAL.spend_limit_exceeded}</td><td class="muted">nothing sent; retried after the daily reset</td></tr>`,
+    ),
+  ].join("");
+  const run = SETUP.revokeRun.steps
+    .map((s: any) => `<tr><td>${esc(s.step)}</td><td>${s.ok ? "Done" : (REFUSAL[s.code] ?? esc(s.code))}</td><td>${s.tx ? tx(s.tx) : `<span class="muted">nothing sent</span>`}</td></tr>`)
+    .join("");
+  return `<h2>The agent's key</h2>
+<p class="muted">The agent never holds the lender's wallet. It signs with an Altana session key that the lender granted: allowed calls only, a daily limit per token, an expiry date, and the lender can revoke it in one transaction. The wallet itself refuses anything outside the key, before anything is sent.</p>
+<div class="scroll"><table><thead><tr><th>Production key ${addr(k.signer)}, expires ${esc(k.expires.slice(0, 10))}</th><th>Result</th><th>Tx</th></tr></thead><tbody>${live}</tbody></table></div>
+<div class="scroll"><table><thead><tr><th>Revoke run on the same wallet, ${esc(SETUP.revokeRun.at.slice(0, 10))} (${esc(SETUP.revokeRun.key)})</th><th>Result</th><th>Tx</th></tr></thead><tbody>${run}</tbody></table></div>`;
+}
 
 const STATUS: Record<string, string> = {
   requested: "Waiting for the agent",
@@ -88,6 +121,8 @@ export function proofPage(db: Db): string {
 <p class="muted">The agent pays a request or refuses it with a reason. A refusal returns the borrower's security in the same transaction.</p>
 <div class="scroll"><table><thead><tr><th>When</th><th>Loan</th><th>Decision</th><th>Result</th><th>Rate used</th><th>Tx</th></tr></thead>
 <tbody>${actionRows || `<tr><td colspan="6" class="muted">No decisions yet.</td></tr>`}</tbody></table></div>
+
+${keySection(db)}
 
 <h2>Rate</h2>
 <p>${rate ? `Last read ${when(rate.at)}: Textile FX ${rateText(rate.textile) || "no quote"}, Uniswap ${rateText(rate.uniswap) || "no quote"}. The agent uses ${esc(rate.venue === "textile" ? "Textile FX" : "Uniswap")}.` : "No reading yet."}</p>

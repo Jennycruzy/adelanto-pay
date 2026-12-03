@@ -8,7 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node --test \"shared/**/*.test.ts\" \"agent/**/*.test.ts\"",
+    "test": "node --test \"shared/**/*.test.ts\" \"agent/**/*.test.ts\" \"web/*.test.ts\"",
     "typecheck": "tsc -p . && tsc -p web/client",
     "build": "esbuild web/client/app.ts --bundle --format=esm --minify --target=es2020 --outfile=web/public/app.js"
   },
