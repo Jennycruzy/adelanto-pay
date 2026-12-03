@@ -44,8 +44,9 @@ const balance = (token: Address, who: Address) =>
 async function status() {
   const rate = await currentRate(30_000);
   const day = BigInt(Math.floor(Date.now() / 1000 / 86_400));
-  const [poolCngn, paidToday, dailyCap] = await Promise.all([
+  const [poolCngn, poolUsdt, paidToday, dailyCap] = await Promise.all([
     balance(TOKENS.cNGN, POOL),
+    balance(TOKENS.USDT, POOL),
     chainClient.readContract({ address: LOAN_BOOK, abi: loanBookAbi, functionName: "disbursedOnDay", args: [day] }),
     chainClient.readContract({ address: LOAN_BOOK, abi: loanBookAbi, functionName: "dailyCap" }),
   ]);
@@ -60,11 +61,19 @@ async function status() {
     agentId: AGENT_ID,
     rate: rate && { rate: rate.rate, venue: rate.venue, textile: rate.textile, uniswap: rate.uniswap, at: rate.at },
     poolCngn,
+    poolUsdt,
+    paid: paidStats(),
     paidToday,
     dailyCap,
     limits: { minLoan: BOOK.minLoan, maxLoan: BOOK.maxLoan, person: PERSON_LIMIT, maxTermDays: BOOK.maxTermDays, requestTtl: REQUEST_TTL },
     agent: { lastTick: tick, live: Date.now() / 1000 - tick < 60 },
   };
+}
+
+/** Loans paid so far and the median seconds from request to payout, from the record. */
+function paidStats() {
+  const rows = db.prepare("SELECT paid_at - requested_at AS s FROM loans WHERE paid_at IS NOT NULL ORDER BY s").all() as { s: number }[];
+  return { loans: rows.length, medianSeconds: rows.length ? rows[Math.floor(rows.length / 2)].s : null };
 }
 
 async function terms(url: URL) {
