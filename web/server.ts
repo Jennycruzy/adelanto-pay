@@ -14,6 +14,7 @@ import { TAG } from "../shared/tag.ts";
 import { BOOK, loanTerms } from "../shared/terms.ts";
 import { PORT, PUBLIC_RPC, PUBLIC_URL } from "../shared/config.ts";
 import { proofPage } from "./proof.ts";
+import { facts, watchFacts } from "./facts.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_ID = 10212;
@@ -160,12 +161,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return send(res, 200, agentView(url));
     case "/api/health":
       return send(res, 200, { ok: true, agentTick: Number(getMeta(db, "agent_tick") ?? 0) });
+    case "/agent":
     case "/proof":
-      return send(res, 200, proofPage(db), "text/html; charset=utf-8");
+      return send(res, 200, proofPage(db, facts), "text/html; charset=utf-8");
     default:
       return serveStatic(url.pathname, res);
   }
 }
+
+watchFacts(db);
 
 createServer((req, res) => {
   handle(req, res).catch((e) => {

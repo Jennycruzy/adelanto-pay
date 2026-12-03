@@ -5,6 +5,8 @@ import type { Db, LoanRow } from "../agent/src/db.ts";
 import { LOAN_BOOK, TOKENS } from "../shared/celo.ts";
 import { TAG } from "../shared/tag.ts";
 import { naira, dollars } from "../shared/terms.ts";
+import { AGENT_ID } from "../shared/reputation.ts";
+import type { Facts } from "./facts.ts";
 
 const POOL = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_KEY = "0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd";
@@ -58,7 +60,63 @@ const STATUS: Record<string, string> = {
   settled: "Closed from security",
 };
 
-export function proofPage(db: Db): string {
+/** The agent at a glance: alive, today's work, how much of today's key limit it used, and its ratings. */
+export function agentSection(db: Db, facts: Facts, nowSec = Math.floor(Date.now() / 1000)): string {
+  const day = Math.floor(nowSec / 86_400) * 86_400;
+  const tick = Number((db.prepare("SELECT v FROM meta WHERE k = 'agent_tick'").get() as any)?.v ?? 0);
+  const ago = tick ? nowSec - tick : null;
+  const alive = ago !== null && ago < 120;
+  const today = db.prepare("SELECT kind, ok, detail FROM actions WHERE at >= ? AND kind != 'checked'").all(day) as any[];
+  const sum = (rows: any[], f: string) => rows.reduce((t, a) => t + BigInt(JSON.parse(a.detail ?? "{}")[f] ?? 0), 0n);
+  const paidLoans = db.prepare("SELECT principal FROM loans WHERE paid_at >= ?").all(day) as any[];
+  const paidNaira = paidLoans.reduce((t, l) => t + BigInt(l.principal), 0n);
+  const refused = today.filter((a) => a.kind === "reject" && a.ok).length;
+  const collected = sum(today.filter((a) => a.kind === "collect" && a.ok), "collected");
+  const bought = today.filter((a) => (a.kind === "convert" || a.kind === "treasury") && a.ok).length;
+  const exp = SETUP.agentKey.expires as string;
+  const daysLeft = Math.max(0, Math.ceil((Date.parse(exp) / 1000 - nowSec) / 86_400));
+  const name: Record<string, [string, (v: bigint) => string]> = {
+    [TOKENS.USDT.toLowerCase()]: ["USD₮", dollars],
+    [TOKENS.cNGN.toLowerCase()]: ["cNGN", naira],
+  };
+  const bars = (facts.keyUse ?? [])
+    .map((k) => {
+      const [label, fmt] = name[k.token.toLowerCase()] ?? [short(k.token), String];
+      const pct = k.limit ? Math.min(100, Number((k.spent * 1000n) / k.limit) / 10) : 0;
+      return `<div class="use"><div class="use-top"><b>${label}</b><span>${fmt(k.spent)} of ${fmt(k.limit)} today</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`;
+    })
+    .join("");
+  const ratings = (facts.ratings ?? []).filter((r) => r.counts);
+  const avg = ratings.length ? ratings.reduce((t, r) => t + r.stars, 0) / ratings.length : 0;
+  const ratingRows = ratings
+    .map((r) => `<tr><td><a href="#loan-${r.loanId}">#${r.loanId}</a></td><td>${addr(r.client)}</td><td class="stars">${"★".repeat(r.stars)}${"☆".repeat(5 - r.stars)}</td></tr>`)
+    .join("");
+  return `<section class="agent-card rise">
+  <div class="agent-head"><span class="pill"><i class="${alive ? "live" : "idle"}"></i>${alive ? `Working · last check ${ago} s ago` : "Not checking right now"}</span>
+  <a href="https://8004scan.io/agents/celo/${AGENT_ID}">ERC-8004 agent #${AGENT_ID}</a></div>
+  <div class="stats">
+    <div><b>${paidLoans.length}</b><span>loans paid today (${naira(paidNaira)})</span></div>
+    <div><b>${refused}</b><span>requests refused today</span></div>
+    <div><b>${dollars(collected)}</b><span>auto-repaid today</span></div>
+    <div><b>${bought}</b><span>Textile FX conversions today</span></div>
+  </div>
+  <h3>Today's limit on the agent's key</h3>
+  <p class="muted">The lender's wallet counts what the key spends and refuses anything over the limit. Resets at 00:00 UTC. The key expires ${esc(exp.slice(0, 10))} (${daysLeft} day${daysLeft === 1 ? "" : "s"} left).</p>
+  ${bars || `<p class="muted">Reading the wallet…</p>`}
+  <h3>What the key may do</h3>
+  <ul class="powers">
+    <li>Pay a loan's recipient, collect a repayment, close an overdue loan from its security, or refuse a request: LoanBook ${addr(LOAN_BOOK)} only</li>
+    <li>Swap on Textile FX ${addr("0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3")} and, as a fallback, Uniswap</li>
+    <li>Approve USD₮ and cNGN for those swaps, approved and spent in one transaction</li>
+    <li>Nothing else: any other call, or anything over today's limit, is refused by the wallet</li>
+  </ul>
+  <h3>Ratings from borrowers</h3>
+  <p class="muted">After a loan closes, its borrower can rate the agent on the ERC-8004 reputation registry. Only ratings from the loan's own borrower count.</p>
+  ${ratings.length ? `<p><b class="stars">${avg.toFixed(1)} ★</b> from ${ratings.length} closed loan${ratings.length === 1 ? "" : "s"}</p><div class="scroll"><table><thead><tr><th>Loan</th><th>Borrower</th><th>Rating</th></tr></thead><tbody>${ratingRows}</tbody></table></div>` : `<p class="muted">No ratings yet: the first loan is still open.</p>`}
+</section>`;
+}
+
+export function proofPage(db: Db, facts: Facts = {}): string {
   const loans = db.prepare("SELECT * FROM loans ORDER BY id DESC").all() as LoanRow[];
   const actions = db.prepare("SELECT * FROM actions WHERE kind != 'checked' ORDER BY id DESC LIMIT 200").all() as any[];
   const rate = db.prepare("SELECT * FROM rates ORDER BY at DESC LIMIT 1").get() as any;
@@ -70,7 +128,7 @@ export function proofPage(db: Db): string {
 
   const loanRows = loans
     .map(
-      (l) => `<tr>
+      (l) => `<tr id="loan-${l.id}">
         <td>#${l.id}</td><td>${addr(l.borrower)}</td><td>${addr(l.recipient)}</td>
         <td class="num">${naira(BigInt(l.principal))}</td><td class="num">${dollars(BigInt(l.security))}</td>
         <td>${esc(STATUS[l.status] ?? l.status)}${l.reason ? `: ${esc(l.reason)}` : ""}</td>
@@ -90,21 +148,23 @@ export function proofPage(db: Db): string {
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
       return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : "Pool"}</td><td>${what}</td>
-        <td>${a.ok ? "Done" : `Failed${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
+        <td>${a.ok ? "Done" : a.kind === "treasury" ? "Kept in naira, tried again later" : a.kind === "convert" ? "Paid from naira on hand" : a.kind === "collect" ? "Nothing taken" : `Not done${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
         <td class="num">${rateText(d.rate)}${d.venue ? ` <span class="muted">${esc(d.venue)}</span>` : ""}</td><td>${tx(a.tx)}</td></tr>`;
     })
     .join("");
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ADELANTO · Proof</title><meta name="theme-color" content="#0c2a1b">
+<title>ADELANTO · The agent</title><meta name="theme-color" content="#0c2a1b">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
 <link rel="stylesheet" href="/style.css"><link rel="icon" href="/icon.svg"></head>
 <body class="proof"><main>
 <header class="top"><a class="brand" href="/">ADELANTO</a><span class="pill"><i class="live"></i>Live from Celo</span></header>
-<h1 class="rise">Everything the agent did, on Celo</h1>
-<p class="lede">Each loan, payout, refusal and repayment below is a transaction on Celo mainnet, read from the LoanBook contract. Every transaction from this app carries the attribution code <code>${esc(TAG)}</code>.</p>
+<h1 class="rise">The ADELANTO agent</h1>
+<p class="lede">It lends naira from a lender's dollars, pays the person you owe, and collects the repayment when dollars reach your wallet. Each loan, payout, refusal and repayment below is a transaction on Celo mainnet, read from the LoanBook contract. Every transaction from this app carries the attribution code <code>${esc(TAG)}</code>.</p>
+
+${agentSection(db, facts)}
 
 <section class="stats rise d1">
   <div><b>${loans.length}</b><span>loan requests</span></div>

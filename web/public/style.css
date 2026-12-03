@@ -302,3 +302,17 @@ body.proof h1 { font-size: clamp(36px, 6vw, 64px); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.001s !important; animation-delay: 0s !important; transition-duration: 0.001s !important; }
 }
+
+/* agent page */
+.agent-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; margin: 22px 0 8px; }
+.agent-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; }
+.agent-card h3 { margin: 22px 0 4px; font-size: 18px; }
+.pill i.idle { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 8px; }
+.use { margin: 10px 0; }
+.use-top { display: flex; justify-content: space-between; gap: 10px; font-variant-numeric: tabular-nums; }
+.use-top span { color: var(--muted); }
+.bar { height: 10px; background: var(--soft); border-radius: 99px; overflow: hidden; margin-top: 6px; }
+.bar i { display: block; height: 100%; background: linear-gradient(90deg, var(--green), var(--green-2)); border-radius: 99px; transition: width 0.8s ease; }
+.powers { margin: 6px 0 0; padding-left: 20px; line-height: 1.6; }
+.stars { color: var(--green); letter-spacing: 2px; }
+tr:target td { background: var(--lime-2); }
