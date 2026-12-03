@@ -34,6 +34,12 @@ export function openDb(path = process.env.DB_PATH ?? "data/adelanto.sqlite"): Db
       id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL,
       loan_id INTEGER, ok INTEGER NOT NULL, tx TEXT, reason TEXT, detail TEXT
     );
+    CREATE TABLE IF NOT EXISTS inflows (
+      tx TEXT NOT NULL, log_index INTEGER NOT NULL, block INTEGER NOT NULL, at INTEGER NOT NULL,
+      borrower TEXT NOT NULL, sender TEXT NOT NULL, amount TEXT NOT NULL,
+      state TEXT NOT NULL DEFAULT 'new', tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (tx, log_index)
+    );
     CREATE TABLE IF NOT EXISTS rates (at INTEGER NOT NULL, venue TEXT NOT NULL, rate TEXT NOT NULL, textile TEXT, uniswap TEXT);
   `);
   return db;

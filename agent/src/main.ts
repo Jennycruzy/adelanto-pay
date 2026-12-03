@@ -12,6 +12,7 @@ import { currentRate } from "./rate.ts";
 import { decide, PERSON_LIMIT } from "./decide.ts";
 import { answer } from "./answer.ts";
 import { plan, toDollars } from "./treasury.ts";
+import { collectInflows, syncInflows } from "./collect.ts";
 import { loanBookAbi } from "../../shared/abi.ts";
 import { LOAN_BOOK, TOKENS } from "../../shared/celo.ts";
 
@@ -71,6 +72,11 @@ async function tick() {
     lastRateLog = now;
   }
   setMeta(db, "agent_tick", String(now));
+  // Auto-repay: dollars that arrived in a borrower's wallet go toward their open loan.
+  if (!stopping) {
+    await syncInflows(db);
+    await collectInflows(db, rate, (loan) => sendFor(loan, "collect"));
+  }
   if (!open.length) return managePool(rate?.uniswap);
 
   const block = await chainClient.getBlock();
