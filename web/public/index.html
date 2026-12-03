@@ -3,28 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>ADELANTO · Pay in naira, keep your dollars</title>
-  <meta name="description" content="Pay anyone in naira from your MiniPay dollars. Your agent pays the loan back from the next dollars you receive.">
+  <meta name="theme-color" content="#0c2a1b">
+  <title>ADELANTO · Pay in naira now, keep your dollars</title>
+  <meta name="description" content="Pay anyone in naira from your MiniPay dollars. The agent buys the naira on Textile FX, pays them in seconds, and closes the loan from the next dollars you receive.">
   <link rel="icon" href="/icon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap">
   <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <main>
   <header class="top">
     <span class="brand">ADELANTO</span>
-    <span class="pill" id="who">Not connected</span>
+    <span class="pill" id="who"><i class="live"></i><span id="who-text">Agent online</span></span>
   </header>
 
-  <section id="connect" class="card">
-    <h1>Pay in naira now. Keep your dollars.</h1>
-    <p class="muted">Pay anyone in naira (cNGN) from your MiniPay dollars. A little of your USDT is held as security, and the loan closes from the next dollars you receive.</p>
-    <button id="connect-btn">Connect wallet</button>
-    <p class="status" id="connect-status"></p>
-  </section>
-  <p class="note" id="connect-proof">Every loan the agent has paid or refused is on <a href="/proof">the proof page</a>.</p>
+  <!-- Landing: what it does, and a working loan calculator on live rates. -->
+  <section id="connect">
+    <h1 class="rise">Pay in naira now. Keep your dollars.</h1>
+    <p class="hero-copy rise d1">Rent is due today, payday is Friday, your savings are in dollars. ADELANTO pays the person in naira right now and closes the loan from the next dollars you receive.</p>
 
+    <div class="card calc rise d2">
+      <div class="leg">
+        <div class="leg-head"><span>They get</span><span>Naira (cNGN)</span></div>
+        <div class="leg-amount">
+          <input id="calc-amount" type="number" inputmode="numeric" min="500" max="3000" step="50" value="2000" aria-label="Naira to pay">
+          <span class="cur"><i class="flag ng"></i>NGN</span>
+        </div>
+      </div>
+      <div class="leg">
+        <div class="leg-head"><span>You hold as security</span><span>Dollars (USD₮)</span></div>
+        <div class="leg-amount">
+          <span class="out" id="calc-security">–</span>
+          <span class="cur"><i class="flag us"></i>USDT</span>
+        </div>
+      </div>
+      <ul class="lines rail">
+        <li><span>Live rate, Textile FX</span><span id="calc-rate">–</span></li>
+        <li><span>Fee, 1.5%</span><span id="calc-fee">–</span></li>
+        <li><span>You repay</span><span id="calc-debt">–</span></li>
+        <li><span>Security comes back when the loan closes</span><span>✓</span></li>
+      </ul>
+      <button id="connect-btn">Connect wallet</button>
+      <p class="status" id="connect-status"></p>
+    </div>
+
+    <div class="facts rise d3">
+      <div class="fact"><b id="fact-pool">–</b><span>in the lending pool now</span></div>
+      <div class="fact"><b id="fact-speed">1.5%</b><span id="fact-speed-note">flat fee, nothing else</span></div>
+      <div class="fact wide dark"><b id="fact-agent">ERC-8004 #10212</b><span>The agent checks the rate, your security and your limit, buys the naira on Textile FX, and pays, through a key that can do nothing else.</span></div>
+    </div>
+  </section>
+  <p class="note rise d4" id="connect-proof">Every loan the agent has paid or refused is on <a href="/proof">the proof page</a>.</p>
+
+  <!-- The app. -->
   <section id="app" class="hidden">
-    <div class="card">
+    <div class="card dark rise">
       <div class="muted">Your dollars</div>
       <div class="balance" id="usdt">–</div>
       <div class="row"><span>Naira in this wallet</span><span id="cngn">–</span></div>
@@ -33,18 +68,20 @@
       <p class="note" id="cngn-note"></p>
     </div>
 
-    <div class="tabs" role="tablist">
+    <div class="tabs rise d1" role="tablist">
+      <i class="marker" id="tab-marker"></i>
       <button role="tab" aria-selected="true" data-tab="pay">Pay someone</button>
       <button role="tab" aria-selected="false" data-tab="loans">My loans</button>
       <button role="tab" aria-selected="false" data-tab="received">Received</button>
     </div>
 
     <section data-panel="pay">
-      <form id="pay-form" class="card" autocomplete="off">
-        <label for="recipient">Pay to (Celo or MiniPay address)</label>
+      <form id="pay-form" class="card rise d2" autocomplete="off">
+        <label for="recipient">Pay to (MiniPay or Celo address)</label>
         <input id="recipient" placeholder="0x…" inputmode="text" spellcheck="false" required>
         <label for="amount">Amount in naira</label>
-        <input id="amount" class="amount" type="number" inputmode="decimal" min="500" step="1" placeholder="1000" required>
+        <div class="amount-wrap"><input id="amount" class="amount" type="number" inputmode="decimal" min="500" step="1" placeholder="1,000" required></div>
+        <div class="preview" id="amount-preview"></div>
         <p class="note" id="amount-note"></p>
         <label for="days">Pay back within</label>
         <select id="days">
@@ -65,8 +102,15 @@
 
       <div id="agent" class="card agent hidden" aria-live="polite">
         <div class="agent-head">
-          <span><b>The agent</b> <span class="muted">· ERC-8004 #10212</span></span>
+          <div class="agent-id"><span class="avatar"></span><div><b>The agent is on it</b><small>ERC-8004 #10212 · Altana key</small></div></div>
           <span class="clock" id="agent-clock">0 s</span>
+        </div>
+        <div class="progress"><i id="agent-progress"></i></div>
+        <div class="landed" id="landed">
+          <div class="seal"><svg viewBox="0 0 84 84"><circle cx="42" cy="42" r="40"/><path d="M26 43 L37 54 L59 31"/></svg></div>
+          <div class="big" id="landed-amount">₦0</div>
+          <p id="landed-to"></p>
+          <span class="kept" id="landed-kept"></span>
         </div>
         <ol class="agent-lines" id="agent-lines"></ol>
         <button id="again-btn" class="secondary hidden">Pay someone else</button>
