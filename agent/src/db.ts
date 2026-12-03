@@ -10,9 +10,11 @@ export type Db = DatabaseSync;
 export function openDb(path = process.env.DB_PATH ?? "data/adelanto.sqlite"): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
+  // Wait for a lock before anything else: the web server and the agent open the
+  // same file, and switching it to WAL needs a moment of exclusive access.
+  db.exec("PRAGMA busy_timeout = 5000;");
   db.exec(`
     PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS events (
       tx TEXT NOT NULL, log_index INTEGER NOT NULL, block INTEGER NOT NULL, at INTEGER NOT NULL,
