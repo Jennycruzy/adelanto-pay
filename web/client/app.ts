@@ -248,7 +248,8 @@ function previewAmount() {
     const t = loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, BigInt(cfg.rate.rate), Number(($("days") as HTMLSelectElement).value));
     out.innerHTML = `<span>Security <b>${dollars(t.security)}</b></span><span>Fee <b>${naira(t.fee)}</b></span><span>Repay <b>${naira(t.debt)}</b></span>`;
   } catch {
-    out.innerHTML = `<span>Between ₦500 and ₦3,000</span>`;
+    // Out of range: the note above the field already gives this wallet's own range.
+    out.innerHTML = "";
   }
 }
 
