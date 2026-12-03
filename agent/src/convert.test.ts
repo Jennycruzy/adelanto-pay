@@ -51,16 +51,16 @@ test("rounding at the margin still covers the loan", () => {
   assert.ok((s * RATE) / 1_000_000n >= 2_000_000_000n);
 });
 
-test("approves, then swaps on Textile FX with one tag holding Textile's, Altana's and ours", async () => {
+test("approval and swap go in one transaction (the Altana wallet resets approvals when a transaction ends), with one merged tag", async () => {
   const r = recorder();
   const b = await buyNaira(POOL, NAIRA, RATE, 2_000_000n, r.exec, quoter());
   assert.equal(b.ok, true);
-  assert.equal(r.sent.length, 2);
-  assert.equal(r.sent[0].calls[0].to, TOKENS.USDT);
-  assert.equal(r.sent[0].preTagged, false); // the Altana client tags the approval
-  assert.equal(r.sent[1].calls[0].to, TEXTILE_REACTOR);
-  assert.equal(r.sent[1].preTagged, true);
-  assert.deepEqual(fromDataSuffix(r.sent[1].calls[0].data)?.codes, ["altana", TAG]);
+  assert.equal(r.sent.length, 1);
+  const [approval, swap] = r.sent[0].calls;
+  assert.equal(approval.to, TOKENS.USDT);
+  assert.equal(swap.to, TEXTILE_REACTOR);
+  assert.equal(r.sent[0].preTagged, true);
+  assert.deepEqual(fromDataSuffix(swap.data)?.codes, ["altana", TAG]);
   if (b.ok) assert.ok(b.bought >= NAIRA);
 });
 
@@ -98,7 +98,7 @@ test("too few dollars in the pool, or a loan above one conversion: no quote is a
 });
 
 test("a failed swap is reported, not hidden", async () => {
-  const b = await buyNaira(POOL, NAIRA, RATE, 2_000_000n, async (calls) => (calls[0].to === TEXTILE_REACTOR ? { ok: false, error: "reverted" } : { ok: true, tx: "0xa" }), quoter());
+  const b = await buyNaira(POOL, NAIRA, RATE, 2_000_000n, async () => ({ ok: false, error: "reverted" }), quoter());
   assert.equal(b.ok, false);
   if (!b.ok) assert.match(b.reason, /swap failed/);
 });
@@ -111,4 +111,10 @@ test("refuses an approval larger than the purchase, or to another spender", asyn
     assert.equal((b as any).reason, "approval is not exactly this purchase");
     assert.equal(sent.length, 0, "no money moves");
   }
+});
+
+test("the key's daily dollar limit is named as the reason", async () => {
+  const b = await buyNaira(POOL, NAIRA, RATE, 2_000_000n, async () => ({ ok: false, code: "spend_limit_exceeded" }), quoter());
+  assert.equal(b.ok, false);
+  if (!b.ok) assert.match(b.reason, /daily USD₮ limit/);
 });

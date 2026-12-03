@@ -49,17 +49,23 @@ test("minimum dollars follows Uniswap's rate with a 1% margin", () => {
   assert.equal(minDollars(N(1_442), UNI), 990_000n);
 });
 
-test("sells on Textile FX: exact approval, then the swap with one merged tag", async () => {
+test("sells on Textile FX: exact approval and the swap in one transaction, one merged tag", async () => {
   const { sent, exec } = recorder();
   const r = await toDollars(POOL, N(9_000), UNI, exec, quoter());
   assert.equal(r.ok, true);
-  assert.equal(sent.length, 2);
-  assert.equal(sent[0].calls[0].to, TOKENS.cNGN);
-  assert.equal(sent[0].preTagged, false);
-  assert.equal(sent[1].calls[0].to, TEXTILE_REACTOR);
-  assert.equal(sent[1].preTagged, true);
-  assert.deepEqual(fromDataSuffix(sent[1].calls[0].data)?.codes, ["altana", TAG]);
+  assert.equal(sent.length, 1);
+  const [approval, swap] = sent[0].calls;
+  assert.equal(approval.to, TOKENS.cNGN);
+  assert.equal(swap.to, TEXTILE_REACTOR);
+  assert.equal(sent[0].preTagged, true);
+  assert.deepEqual(fromDataSuffix(swap.data)?.codes, ["altana", TAG]);
   if (r.ok) assert.equal(r.bought, (N(9_000) * 1_000_000n) / 1_449_000_000n);
+});
+
+test("the key's daily naira limit is reported so the agent waits for the next day", async () => {
+  const r = await toDollars(POOL, N(9_000), UNI, async () => ({ ok: false, code: "spend_limit_exceeded" }), quoter());
+  assert.equal(r.ok, false);
+  if (!r.ok) assert.equal(r.error, "spend_limit_exceeded");
 });
 
 test("no money moves when Textile pays well under Uniswap", async () => {

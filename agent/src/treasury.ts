@@ -49,7 +49,7 @@ export function checkSellQuote(q: FirmQuote, pool: Address, naira: bigint, floor
 }
 
 export type Converted =
-  | { ok: true; sold: bigint; bought: bigint; rate: bigint; uniswap?: bigint; tx: string; approvalTx?: string; rfqId: string }
+  | { ok: true; sold: bigint; bought: bigint; rate: bigint; uniswap?: bigint; tx: string; rfqId: string }
   | { ok: false; reason: string; sold?: bigint; textile?: string; uniswap?: bigint; error?: unknown; retryAfterMs?: number };
 
 export type SellQuoter = { preview: typeof preview; firmQuote: (taker: Address, sell: Address, buy: Address, amount: bigint) => ReturnType<typeof firmQuote> };
@@ -71,16 +71,16 @@ export async function toDollars(pool: Address, naira: bigint, uniswap: bigint | 
   const bad = checkSellQuote(f.quote, pool, naira, floor);
   if (bad) return { ok: false, reason: bad, sold: naira, textile, uniswap };
 
-  let approvalTx: string | undefined;
+  // Approval and swap go in ONE transaction: the Altana wallet resets any approval made by the
+  // agent's key when that transaction ends, so an approval sent on its own is gone before the swap.
   const a = f.quote.transactions.approval;
-  if (a) {
-    const r = await exec([{ to: a.to, value: BigInt(a.value || 0), data: a.data }], false);
-    if (!r.ok) return { ok: false, reason: "cNGN approval for Textile FX failed", sold: naira, textile, uniswap };
-    approvalTx = r.tx;
-  }
   const s = f.quote.transactions.swap;
-  const r = await exec([{ to: s.to, value: BigInt(s.value || 0), data: withOurTag(s.data) }], true);
-  if (!r.ok || !r.tx) return { ok: false, reason: "Textile FX swap failed", sold: naira, textile, uniswap };
+  const calls = [
+    ...(a ? [{ to: a.to, value: BigInt(a.value || 0), data: a.data }] : []),
+    { to: s.to, value: BigInt(s.value || 0), data: withOurTag(s.data) },
+  ];
+  const r = await exec(calls, true);
+  if (!r.ok || !r.tx) return { ok: false, reason: r.code === "spend_limit_exceeded" ? "the agent key's daily cNGN limit is used up" : "Textile FX swap failed", sold: naira, textile, uniswap, error: r.code ?? r.error };
   const bought = BigInt(f.quote.quote.buyAmount);
-  return { ok: true, sold: naira, bought, rate: (naira * RATE_SCALE) / bought, uniswap, tx: r.tx, approvalTx, rfqId: f.quote.rfqId };
+  return { ok: true, sold: naira, bought, rate: (naira * RATE_SCALE) / bought, uniswap, tx: r.tx, rfqId: f.quote.rfqId };
 }

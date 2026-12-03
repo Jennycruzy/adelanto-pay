@@ -23,7 +23,7 @@ export type Call = { to: Address; value: bigint; data: Hex };
 export type Executor = (calls: Call[], preTagged: boolean) => Promise<{ ok: boolean; tx?: string; code?: string; error?: string }>;
 
 export type Bought =
-  | { ok: true; venue: "textile"; sold: bigint; bought: bigint; rate: bigint; tx: string; approvalTx?: string; rfqId: string }
+  | { ok: true; venue: "textile"; sold: bigint; bought: bigint; rate: bigint; tx: string; rfqId: string }
   | { ok: false; reason: string; detail?: unknown };
 
 /** USD₮ to sell for `naira` at `rate`, with the overbuy margin, rounded up. */
@@ -69,16 +69,16 @@ export async function buyNaira(pool: Address, naira: bigint, rate: bigint, usdtH
   const bad = checkQuote(f.quote, pool, naira, sell);
   if (bad) return { ok: false, reason: bad };
 
-  let approvalTx: string | undefined;
+  // Approval and swap go in ONE transaction: the Altana wallet resets any approval made by the
+  // agent's key when that transaction ends, so an approval sent on its own is gone before the swap.
   const a = f.quote.transactions.approval;
-  if (a) {
-    const r = await exec([{ to: a.to, value: BigInt(a.value || 0), data: a.data }], false);
-    if (!r.ok) return { ok: false, reason: "USD₮ approval for Textile FX failed", detail: r.error ?? r.code };
-    approvalTx = r.tx;
-  }
   const s = f.quote.transactions.swap;
-  const r = await exec([{ to: s.to, value: BigInt(s.value || 0), data: withOurTag(s.data) }], true);
-  if (!r.ok || !r.tx) return { ok: false, reason: "Textile FX swap failed", detail: r.error ?? r.code };
+  const calls = [
+    ...(a ? [{ to: a.to, value: BigInt(a.value || 0), data: a.data }] : []),
+    { to: s.to, value: BigInt(s.value || 0), data: withOurTag(s.data) },
+  ];
+  const r = await exec(calls, true);
+  if (!r.ok || !r.tx) return { ok: false, reason: r.code === "spend_limit_exceeded" ? "the agent key's daily USD₮ limit is used up" : "Textile FX swap failed", detail: r.error ?? r.code };
   const bought = BigInt(f.quote.quote.buyAmount);
-  return { ok: true, venue: "textile", sold: sell, bought, rate: (bought * RATE_SCALE) / sell, tx: r.tx, approvalTx, rfqId: f.quote.rfqId };
+  return { ok: true, venue: "textile", sold: sell, bought, rate: (bought * RATE_SCALE) / sell, tx: r.tx, rfqId: f.quote.rfqId };
 }

@@ -31,7 +31,7 @@ export async function answer(db: Db, loan: LoanRow, ctx: Context, rate: RateInfo
       b = { ok: false, reason: "conversion error", detail: String(e?.message ?? e).slice(0, 300) };
     }
     if (b.ok) {
-      logAction(db, { kind: "convert", loanId: loan.id, ok: true, tx: b.tx, detail: { venue: b.venue, sold: b.sold, bought: b.bought, rate: b.rate, approvalTx: b.approvalTx, rfqId: b.rfqId } });
+      logAction(db, { kind: "convert", loanId: loan.id, ok: true, tx: b.tx, detail: { venue: b.venue, sold: b.sold, bought: b.bought, rate: b.rate, rfqId: b.rfqId } });
     } else {
       // Pay from naira already in the pool if there is enough; otherwise refuse and return the security.
       const fromBuffer = ctx.poolCngn >= principal;
