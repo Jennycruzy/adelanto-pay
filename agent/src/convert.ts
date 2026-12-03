@@ -3,7 +3,7 @@
 // loan needs, so every payout carries its own tagged Textile conversion.
 // Textile prices a sell size, so the agent sells a little more USD₮ than the
 // naira needs and checks the firm quote covers the loan before it swaps.
-import { getAddress, type Address, type Hex } from "viem";
+import { decodeFunctionData, erc20Abi, getAddress, type Address, type Hex } from "viem";
 import { firmQuote, preview, withOurTag, type FirmQuote } from "./textile.ts";
 import { RATE_SCALE } from "../../shared/terms.ts";
 import { TEXTILE_REACTOR, TOKENS } from "../../shared/celo.ts";
@@ -46,7 +46,12 @@ export function checkQuote(q: FirmQuote, pool: Address, naira: bigint, sell: big
   if (BigInt(q.quote.sellAmount) !== sell) return "quote sells a different amount";
   if (BigInt(q.quote.buyAmount) < naira) return "quote buys less naira than the loan";
   const a = q.transactions.approval;
-  if (a && getAddress(a.to) !== getAddress(TOKENS.USDT)) return "approval is not for USD₮";
+  if (a) {
+    if (getAddress(a.to) !== getAddress(TOKENS.USDT)) return "approval is not for USD₮";
+    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: a.data });
+    if (functionName !== "approve" || getAddress(args[0] as Address) !== getAddress(TEXTILE_REACTOR) || (args[1] as bigint) !== sell)
+      return "approval is not exactly this purchase";
+  }
   return null;
 }
 

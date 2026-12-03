@@ -4,13 +4,15 @@ import { fromDataSuffix } from "@celo/attribution-tags";
 import { buyNaira, sellFor, MAX_SELL, MIN_SELL, type Call, type Quoter } from "./convert.ts";
 import { TEXTILE_REACTOR, TOKENS } from "../../shared/celo.ts";
 import { TAG } from "../../shared/tag.ts";
+import { encodeFunctionData, erc20Abi } from "viem";
+const approve = (amount: bigint, spender: string = TEXTILE_REACTOR) => encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender as any, amount] });
 
 const POOL = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const RATE = 1_440_000_000n;
 const NAIRA = 1_000_000_000n; // ₦1,000
 const SWAP_DATA = "0xdeadbeef" as const;
 
-function quoter(over: { buy?: (sell: bigint) => bigint; available?: bigint; to?: string; taker?: string; approval?: boolean; firmOk?: boolean } = {}): Quoter {
+function quoter(over: { buy?: (sell: bigint) => bigint; available?: bigint; to?: string; taker?: string; approval?: boolean; firmOk?: boolean; approveAmount?: bigint; spender?: string } = {}): Quoter {
   const buy = over.buy ?? ((s: bigint) => (s * RATE) / 1_000_000n);
   return {
     preview: async (_s, _b, sell) => ({ status: "preview", buyAmount: String(buy(sell)), availableSellAmount: String(over.available ?? 5_000_000n) }),
@@ -23,7 +25,7 @@ function quoter(over: { buy?: (sell: bigint) => bigint; available?: bigint; to?:
               rfqId: "rfq1", status: "quoted",
               quote: { sellAmount: String(sell), buyAmount: String(buy(sell)), feeAmount: "0", takerPays: String(sell), rateRay: "0", expiresAt: "", reactor: TEXTILE_REACTOR, taker: (over.taker ?? taker) as any },
               transactions: {
-                approval: over.approval === false ? undefined : { to: TOKENS.USDT, data: "0x095ea7b3", value: "0", chainId: 42220 },
+                approval: over.approval === false ? undefined : { to: TOKENS.USDT, data: approve(over.approveAmount ?? sell, over.spender), value: "0", chainId: 42220 },
                 swap: { to: (over.to ?? TEXTILE_REACTOR) as any, data: SWAP_DATA, value: "0", chainId: 42220 },
               },
             },
@@ -99,4 +101,14 @@ test("a failed swap is reported, not hidden", async () => {
   const b = await buyNaira(POOL, NAIRA, RATE, 2_000_000n, async (calls) => (calls[0].to === TEXTILE_REACTOR ? { ok: false, error: "reverted" } : { ok: true, tx: "0xa" }), quoter());
   assert.equal(b.ok, false);
   if (!b.ok) assert.match(b.reason, /swap failed/);
+});
+
+test("refuses an approval larger than the purchase, or to another spender", async () => {
+  for (const over of [{ approveAmount: 2n ** 256n - 1n }, { spender: "0x000000000000000000000000000000000000dEaD" }]) {
+    const { sent, exec } = recorder();
+    const b = await buyNaira(POOL, NAIRA, RATE, 5_000_000n, exec, quoter(over));
+    assert.equal(b.ok, false);
+    assert.equal((b as any).reason, "approval is not exactly this purchase");
+    assert.equal(sent.length, 0, "no money moves");
+  }
 });
