@@ -71,6 +71,19 @@ export const loanBookAbi = [
   },
   {
     "type": "function",
+    "name": "FIRST_ID_AFTER",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "GRACE",
     "inputs": [],
     "outputs": [

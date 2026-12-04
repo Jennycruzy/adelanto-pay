@@ -23,8 +23,10 @@ export const DECIMALS: Record<keyof typeof TOKENS, number> = {
 export const TEXTILE_REACTOR: Address = "0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3";
 export const TEXTILE_API = "https://api.textilecredit.com/v2";
 
-/** ADELANTO LoanBook on Celo (deployments/celo.json). */
-export const LOAN_BOOK: Address = "0xBA4A810B355186720Df9e26b284849050B50dEc2";
+/** The first ADELANTO LoanBook (loans #1–#100): read for history, no new loans. */
+export const EARLIER_LOAN_BOOK: Address = "0xBA4A810B355186720Df9e26b284849050B50dEc2";
+/** ADELANTO LoanBook on Celo (deployments/celo.json): per-person security, loans opened for agents, x402 repayments. */
+export const LOAN_BOOK: Address = (process.env.LOAN_BOOK as Address | undefined) ?? EARLIER_LOAN_BOOK;
 
 /** Uniswap v3 SwapRouter02 on Celo (factory 0xAfE208a311B21f13EF87E33A90049fC17A7acDEc). Fallback when Textile is thin. */
 export const UNISWAP_ROUTER: Address = "0x5615CDAb10dc425a742d643d949a7F474C01abc4";

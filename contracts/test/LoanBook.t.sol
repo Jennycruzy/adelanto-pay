@@ -309,6 +309,11 @@ contract LoanBookTest is Test {
     bytes32 constant PERSON = keccak256("person-1");
     bytes32 constant REF = keccak256("x402-settlement");
 
+    function test_ids_start_after_the_earlier_book() public {
+        assertEq(_open(1_000 * N), 101);
+        assertEq(_open(1_000 * N), 102);
+    }
+
     function test_verified_person_leaves_less_security() public {
         uint96 p = 1_000 * N;
         uint96 half = uint96(book.securityFor(p, RATE, 5_000));
@@ -398,7 +403,7 @@ contract LoanBookTest is Test {
         uint96 sec = uint96(book.securityFor(p, RATE, 5_000));
         _poolHoldsX402(sec);
         vm.expectEmit(true, true, true, false);
-        emit LoanBook.OpenedFor(1, agentOf, PERSON);
+        emit LoanBook.OpenedFor(101, agentOf, PERSON);
         vm.prank(pool);
         book.openLoanFor(agentOf, landlord, p, sec, FLOOR, 7 days, PERSON);
     }

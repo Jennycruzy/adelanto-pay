@@ -13,7 +13,9 @@ export const AGENT_LIMITS = {
 export function agentPermissions(): SessionPermissions {
   return {
     calls: [
-      { to: LOAN_BOOK, signature: "disburse(uint256,uint64)" },
+      { to: LOAN_BOOK, signature: "disburse(uint256,uint64,uint16)" },
+      { to: LOAN_BOOK, signature: "openLoanFor(address,address,uint96,uint96,uint64,uint32,bytes32)" },
+      { to: LOAN_BOOK, signature: "recordRepayment(uint256,uint96,uint64,bytes32)" },
       { to: LOAN_BOOK, signature: "collect(uint256,uint96,uint64)" },
       { to: LOAN_BOOK, signature: "settle(uint256,uint64)" },
       { to: LOAN_BOOK, signature: "reject(uint256,bytes32)" },

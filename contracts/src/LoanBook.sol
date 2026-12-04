@@ -72,7 +72,9 @@ contract LoanBook {
     uint96 public dailyCap;
     uint32 public maxTerm;
 
-    uint256 public loanCount;
+    /// @notice Loan ids start after this, so they never repeat ids from the lender's earlier loan book.
+    uint256 public constant FIRST_ID_AFTER = 100;
+    uint256 public loanCount = FIRST_ID_AFTER;
     mapping(uint256 => Loan) private _loans;
     mapping(uint256 => uint256) public disbursedOnDay;
 

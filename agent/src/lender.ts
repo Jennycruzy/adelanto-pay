@@ -2,6 +2,7 @@
 //   node agent/src/lender.ts status
 //   node agent/src/lender.ts send-celo <to> <amount>
 //   node agent/src/lender.ts approve-cngn <amount>     let LoanBook pay recipients from the pool's cNGN
+//   node agent/src/lender.ts approve-usdt <amount>     let LoanBook hold the security agents paid the pool over x402
 //   node agent/src/lender.ts seed <usdt> [--go]        USDT -> cNGN for the pool through Textile (dry run without --go)
 //   node agent/src/lender.ts grant [--go]              give the agent its session key (cost quote without --go)
 // The agent's key and session are written to AGENT_KEY_FILE and AGENT_SESSION_FILE (mode 600).
@@ -35,7 +36,9 @@ async function main() {
           celo: formatEther(await chainClient.getBalance({ address: pool })),
           usdt: formatUnits(await balanceOf(TOKENS.USDT, pool), DECIMALS.USDT),
           cngn: formatUnits(await balanceOf(TOKENS.cNGN, pool), DECIMALS.cNGN),
+          loanBook: LOAN_BOOK,
           loanBookCngnAllowance: formatUnits(await allowance(TOKENS.cNGN, pool, LOAN_BOOK), DECIMALS.cNGN),
+          loanBookUsdtAllowance: formatUnits(await allowance(TOKENS.USDT, pool, LOAN_BOOK), DECIMALS.USDT),
         }),
       );
       return;
@@ -47,12 +50,14 @@ async function main() {
       console.log(json({ status: r.status, transactionHash: r.transactionHash }));
       return;
     }
-    case "approve-cngn": {
-      const amount = parseUnits(args[0], DECIMALS.cNGN);
+    case "approve-cngn":
+    case "approve-usdt": {
+      const token = cmd === "approve-cngn" ? TOKENS.cNGN : TOKENS.USDT;
+      const amount = parseUnits(args[0], 6);
       const data = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [LOAN_BOOK, amount] });
-      const r = await altana.execute({ wallet, signer: admin, calls: [{ to: TOKENS.cNGN, value: 0n, data }] });
-      const now = await allowance(TOKENS.cNGN, pool, LOAN_BOOK);
-      console.log(json({ status: r.status, transactionHash: r.transactionHash, allowance: formatUnits(now, DECIMALS.cNGN) }));
+      const r = await altana.execute({ wallet, signer: admin, calls: [{ to: token, value: 0n, data }] });
+      const now = await allowance(token, pool, LOAN_BOOK);
+      console.log(json({ status: r.status, transactionHash: r.transactionHash, loanBook: LOAN_BOOK, allowance: formatUnits(now, 6) }));
       return;
     }
     case "seed": {

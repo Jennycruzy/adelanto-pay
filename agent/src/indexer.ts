@@ -1,8 +1,8 @@
 // Copies LoanBook events from the chain into the local record, in block order.
-import { parseEventLogs, hexToString, type Log } from "viem";
+import { parseAbi, parseEventLogs, hexToString, type Log } from "viem";
 import { chainClient } from "./chain.ts";
 import { loanBookAbi } from "../../shared/abi.ts";
-import { LOAN_BOOK } from "../../shared/celo.ts";
+import { EARLIER_LOAN_BOOK, LOAN_BOOK } from "../../shared/celo.ts";
 import { getMeta, setMeta, type Db } from "./db.ts";
 
 export const DEPLOY_BLOCK = 84345560n;
@@ -11,6 +11,11 @@ const CHUNK = 5_000n;
 const TIP_LAG = 3n;
 
 type Parsed = ReturnType<typeof parseEventLogs<typeof loanBookAbi>>[number];
+
+/** Both books' events: the earlier book's LoanPaid had no security level (it was always 125%). */
+const earlierLoanPaid = parseAbi(["event LoanPaid(uint256 indexed id, address indexed recipient, uint256 principal, uint256 rate, uint256 dueAt)"]);
+const eventsAbi = [...loanBookAbi, ...earlierLoanPaid] as const;
+export const BOOKS = [...new Set([EARLIER_LOAN_BOOK, LOAN_BOOK])];
 
 const s = (v: unknown) => JSON.stringify(v, (_k, x) => (typeof x === "bigint" ? x.toString() : x));
 
@@ -26,7 +31,7 @@ export function applyEvent(db: Db, e: { name: string; args: any; tx: string; at:
       ).run(id, a.borrower.toLowerCase(), a.recipient.toLowerCase(), String(a.principal), String(a.fee), String(a.security), String(a.floorRate), Number(a.term), e.at, e.tx);
       break;
     case "LoanPaid":
-      db.prepare("UPDATE loans SET status = 'active', paid_at = ?, paid_tx = ?, paid_rate = ?, due_at = ?, security_bps = ? WHERE id = ?").run(e.at, e.tx, String(a.rate), Number(a.dueAt), a.securityBps !== undefined ? Number(a.securityBps) : null, id);
+      db.prepare("UPDATE loans SET status = 'active', paid_at = ?, paid_tx = ?, paid_rate = ?, due_at = ?, security_bps = ? WHERE id = ?").run(e.at, e.tx, String(a.rate), Number(a.dueAt), a.securityBps !== undefined ? Number(a.securityBps) : 12_500, id);
       break;
     case "OpenedFor":
       db.prepare("UPDATE loans SET person_ref = ? WHERE id = ?").run(String(a.person).toLowerCase(), id);
@@ -65,8 +70,8 @@ export async function syncOnce(db: Db): Promise<number> {
   const times = new Map<bigint, number>();
   while (from <= latest) {
     const to = from + CHUNK - 1n < latest ? from + CHUNK - 1n : latest;
-    const logs = await chainClient.getLogs({ address: LOAN_BOOK, fromBlock: from, toBlock: to });
-    const parsed = parseEventLogs({ abi: loanBookAbi, logs: logs as Log[] }) as Parsed[];
+    const logs = await chainClient.getLogs({ address: BOOKS, fromBlock: from, toBlock: to });
+    const parsed = parseEventLogs({ abi: eventsAbi, logs: logs as Log[] }) as unknown as Parsed[];
     db.exec("BEGIN");
     try {
       for (const p of parsed) {
