@@ -64,15 +64,25 @@ People are never turned away for skipping Self: they simply leave more security,
 | `POST /x402/advance` `{"recipient","naira","days"}` | the security | The lending agent opens a loan in the agent's name and pays the recipient cNGN, usually within a minute |
 | `GET /x402/advance?job=ID` | free | Where the advance is |
 | `POST /x402/repay` `{"loan"}` | what is owed at today's rate | The loan closes and the security goes back to the agent in the same transaction |
+| `GET /x402/standing?agent=ID` | $0.001 | **For any other x402 seller:** is the human behind Self agent `ID` in good standing here? Answers `new`, `good` or `frozen`, loans repaid on time, late loans and whether one is open now, across all that person's agents and wallets. Never who they are |
 
 How Self Agent ID decides:
 
 | | Rule | Code |
 |---|---|---|
-| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening; anything else gets `401` with the reason | [`web/self.ts:43`](web/self.ts#L43), [`web/self.ts:45`](web/self.ts#L45) |
-| Limited | All the agents of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000; over it, `429` | [`web/agents.ts:131`](web/agents.ts#L131), [`agent/src/credit.ts:42`](agent/src/credit.ts#L42) |
-| Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:138`](web/agents.ts#L138), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
-| Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:130`](web/agents.ts#L130) |
+| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening; anything else gets `401` with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
+| Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:164`](web/agents.ts#L164), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
+| Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:171`](web/agents.ts#L171), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
+| Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:163`](web/agents.ts#L163) |
+
+**Try it in 10 seconds, no wallet needed:** an agent without a Self Agent ID is turned away before it can pay anything.
+
+```bash
+curl -s https://pay.adelanto.space/x402 | head -c 400; echo          # what the service offers, free
+curl -si -X POST https://pay.adelanto.space/x402/advance -d '{}' | head -1   # HTTP/1.1 401: no Self Agent ID
+```
+
+**The standing check makes a person's Self record portable credit.** A seller that lets agents buy now and pay later can ask, for $0.001, whether the human behind an agent has paid ADELANTO back on time. It learns late or not, never a name. On mainnet, agent #258 asked about agent #261 of the same person, which had never borrowed: `good`, 2 repaid on time, 0 late ([0x58c89b2f…](https://celo.blockscout.com/tx/0x58c89b2f1429610b6ef06f025fdf58580d6b2a6684db6f6e87036ed4fe89c8ed)).
 
 Use it from any agent (Node 24):
 

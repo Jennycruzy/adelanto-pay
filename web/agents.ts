@@ -18,7 +18,7 @@ import { creditForLoan, personCredit, rememberPerson, type Credit } from "../age
 import { logAction, type Db, type LoanRow } from "../agent/src/db.ts";
 import { currentRate } from "../agent/src/rate.ts";
 import { loanBookAbi } from "../shared/abi.ts";
-import { LOAN_BOOK } from "../shared/celo.ts";
+import { EARLIER_LOAN_BOOK, LOAN_BOOK } from "../shared/celo.ts";
 import { BOOK, loanTerms, naira } from "../shared/terms.ts";
 import { PUBLIC_URL } from "../shared/config.ts";
 import { personOfAgent, whoIsAsking, type Asker } from "./self.ts";
@@ -142,7 +142,7 @@ async function standing(db: Db, who: Extract<Asker, { ok: true }>, url: URL, pay
   return {
     status: 200,
     headers: c.headers,
-    body: { agent: Number(subject), humanVerified: true, ...view, covers: "every agent and wallet of this person, through Self's per-person nullifier", source: `loans on Celo LoanBook ${LOAN_BOOK}`, at: new Date().toISOString(), paid: c.tx },
+    body: { agent: Number(subject), humanVerified: true, ...view, covers: "every agent and wallet of this person, through Self's per-person nullifier", source: `ADELANTO loans on Celo (LoanBook ${LOAN_BOOK} and the earlier book ${EARLIER_LOAN_BOOK})`, at: new Date().toISOString(), paid: c.tx },
   };
 }
 
