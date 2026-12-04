@@ -52,6 +52,14 @@ export function openDb(path = process.env.DB_PATH ?? "data/adelanto.sqlite"): Db
     wallet TEXT PRIMARY KEY, person_ref TEXT NOT NULL, agent_id INTEGER NOT NULL, kind TEXT NOT NULL, checked_at INTEGER NOT NULL
   )`);
   db.exec("CREATE INDEX IF NOT EXISTS people_person ON people (person_ref)");
+  // Work agents paid for over x402, waiting for the lending agent to carry it out on Celo.
+  db.exec(`CREATE TABLE IF NOT EXISTS agent_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL,
+    agent TEXT NOT NULL, agent_id INTEGER NOT NULL, person_ref TEXT NOT NULL,
+    recipient TEXT, principal TEXT, security TEXT, floor_rate TEXT, term INTEGER, bps INTEGER,
+    loan_id INTEGER, usdt TEXT NOT NULL, rate TEXT, pay_tx TEXT NOT NULL UNIQUE,
+    state TEXT NOT NULL DEFAULT 'paid', tries INTEGER NOT NULL DEFAULT 0, result_tx TEXT, reason TEXT
+  )`);
   return db;
 }
 

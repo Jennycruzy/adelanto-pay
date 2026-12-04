@@ -11,6 +11,7 @@ import { syncOnce } from "./indexer.ts";
 import { currentRate } from "./rate.ts";
 import { decide } from "./decide.ts";
 import { creditForLoan } from "./credit.ts";
+import { runJobs } from "./jobs.ts";
 import { answer } from "./answer.ts";
 import { plan, toDollars } from "./treasury.ts";
 import { collectInflows, syncInflows } from "./collect.ts";
@@ -53,6 +54,18 @@ function sendFor(loan: LoanRow, kind: string) {
   };
 }
 
+/** LoanBook calls for work agents paid for over x402 (jobs.ts). */
+const sendJob = async (data: Hex) => {
+  try {
+    const r = await altana.execute({ session, calls: [{ to: LOAN_BOOK, value: 0n, data }] });
+    const ok = r.status === "CONFIRMED";
+    console.log(`x402 job: ${r.status} ${r.transactionHash}`);
+    return { ok, tx: r.transactionHash, code: ok ? undefined : String(r.status) };
+  } catch (e: any) {
+    return { ok: false, code: e?.code ?? "error", error: String(e?.message ?? e).slice(0, 300) };
+  }
+};
+
 /** Pool calls through the agent's session key. Textile swaps already carry our one merged tag. */
 const execute: Executor = async (calls, preTagged) => {
   try {
@@ -65,6 +78,7 @@ const execute: Executor = async (calls, preTagged) => {
 
 async function tick() {
   await syncOnce(db);
+  if (!stopping) await runJobs(db, sendJob);
   const open = db.prepare("SELECT * FROM loans WHERE status = 'requested' ORDER BY id").all() as LoanRow[];
   const rate = await currentRate();
   const now = Math.floor(Date.now() / 1000);
