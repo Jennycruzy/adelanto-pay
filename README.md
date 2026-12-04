@@ -45,7 +45,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 |---|---|---|
 | No verified Self Agent ID | `401`, live: refused on mainnet on 4 Dec, try it with the `curl` in [For AI agents](#for-ai-agents-x402--self-agent-id) | [`web/self.ts:49`](web/self.ts#L49) |
 | The person's credit line, shared by all their agents and wallets | `429` | [`web/agents.ts:168`](web/agents.ts#L168) |
-| The limit the human set for this one agent in "My AI agents" | `429` | [`web/myAgents.ts:54`](web/myAgents.ts#L54), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
+| The limit the human set for this one agent in "My AI agents" | `429`, live: on 4 Dec at 21:54 UTC the human set Self agent #258 to ₦500, signed in MiniPay; at 22:04 UTC #258 asked for ₦1,000 through `pay_naira` and was refused (`over_agent_cap`) before paying anything; its USD₮ balance did not move. Listed under Refused on the [agent page](https://pay.adelanto.space/agent) | [`web/myAgents.ts:54`](web/myAgents.ts#L54), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
 | Agent blocked by its human | `403` | [`web/myAgents.ts:53`](web/myAgents.ts#L53) |
 | A late loan anywhere on the person's record | `403` on every agent | [`web/agents.ts:165`](web/agents.ts#L165) |
 
