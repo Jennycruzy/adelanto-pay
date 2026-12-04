@@ -51,6 +51,7 @@ People are never turned away for skipping Self: they simply leave more security,
 | `agent/src/credit.ts` | Credit by person: security level, limit and freeze, from the person's record |
 | `agent/src/jobs.ts` | The agent opens loans agents paid for and records their x402 repayments, through its Altana key |
 | `agent-client/adelanto.ts` | Drop-in client for any agent: signs with its Self Agent ID and pays over x402 |
+| `agent-client/mcp.ts` | The same as tools for an AI assistant (MCP): pay naira, repay, check standing |
 | `web/selfVerify.ts` | "Verify with Self" in the app: a wallet joins its person's record after it signs a link |
 | `ops/systemd/` | The two services on the server |
 
@@ -93,6 +94,14 @@ const job = await a.advance({ recipient: "0x…", naira: 500, days: 7 });     //
 const done = await a.waitPaid(job.body.job);                                 // the recipient has the naira
 await a.repay(done.loan.id);                                                 // pays what is owed; security comes back
 ```
+
+**In an AI assistant** (Claude, or any MCP client), as tools `naira_rate`, `naira_quote`, `pay_naira`, `loan_status`, `repay_loan` and `check_standing`:
+
+```bash
+claude mcp add adelanto -e SELF_AGENT_KEY=0x… -e ADELANTO_MAX_USDT=2 -- node agent-client/mcp.ts
+```
+
+Then ask: *"Pay ₦1,500 to 0x… for the data bundle, due in 7 days."* No payment above `ADELANTO_MAX_USDT` is ever signed ([`agent-client/mcp.ts`](agent-client/mcp.ts)).
 
 First run on mainnet, 4 Dec 2026, by Self agent [#258](https://celo.blockscout.com/token/0xaC3DF9ABf80d0F5c020C06B04Cced27763355944/instance/258) (the team's own test): an agent without a Self ID refused (`401`); rate read paid [0x3ae8fe51…](https://celo.blockscout.com/tx/0x3ae8fe51863d0d4c913bbf99d06ba24888db9adfeff8a395fad480419e4ce4a2); security $0.144 (40%) paid [0x21c646c5…](https://celo.blockscout.com/tx/0x21c646c574d8b4d06af50180eac7dee0b1d194507dd88696736ee1b0e98e9b95); loan #101 opened [0xe09c00bd…](https://celo.blockscout.com/tx/0xe09c00bd7646e5d617e6aba50dd87f808e1f5fb6bba730c0e20c6188e2f0bb93), naira bought on Textile FX [0xc770c1d9…](https://celo.blockscout.com/tx/0xc770c1d956005fb5e8428cf68dbbcffd3fbe00e42a3d5092f422781ec91d2ccb), ₦500 paid [0x92db1ae6…](https://celo.blockscout.com/tx/0x92db1ae6308a35b5162651eaa21fae5facafb843372c9bb2647bcd8a9f6e9d91) 33 s after the payment; repaid $0.350 over x402 [0xc89c5de0…](https://celo.blockscout.com/tx/0xc89c5de02790affcdc5211e474b8c7afb2b7d5aa5a246ccb1b1707e0f1a4fc47), loan closed and security returned [0x7beba133…](https://celo.blockscout.com/tx/0x7beba1335a39757ce6dceba5ad4b9bb3e25c79e67158d54bbd0f803ea2194bc5). The person's next quote: 30% security, ₦15,000 line. Every payment and refusal is listed live on [the agent page](https://pay.adelanto.space/agent).
 
