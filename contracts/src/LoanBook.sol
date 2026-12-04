@@ -15,6 +15,12 @@ interface IERC20 {
 /// contract moves the naira from the pool's wallet to the recipient, under an
 /// allowance the lender set. Repayments go straight back to the pool's wallet.
 ///
+/// Security is set per loan by the pool's agent from the borrower's record
+/// (a person verified with Self who repays on time leaves less), and is never
+/// asked above `securityBps`. A person's agent can borrow too: the pool opens
+/// the loan for the agent with the security the agent paid over x402, and
+/// x402 repayments are recorded here with their payment reference.
+///
 /// What protects the borrower is written here, not left to the agent:
 ///  - the agent can only take USDT for a loan the borrower opened, up to what
 ///    is owed, and never at a rate worse than the borrower's floor;
@@ -45,6 +51,7 @@ contract LoanBook {
         uint40 requestedAt;
         uint40 dueAt;
         uint32 term; // seconds from disbursal to due date
+        uint16 securityBps; // security required for this loan, set when it is paid
         Status status;
     }
 
@@ -79,7 +86,9 @@ contract LoanBook {
         uint256 floorRate,
         uint256 term
     );
-    event LoanPaid(uint256 indexed id, address indexed recipient, uint256 principal, uint256 rate, uint256 dueAt);
+    event LoanPaid(uint256 indexed id, address indexed recipient, uint256 principal, uint256 rate, uint256 dueAt, uint256 securityBps);
+    event OpenedFor(uint256 indexed id, address indexed borrower, bytes32 indexed person);
+    event RepaymentRecorded(uint256 indexed id, bytes32 indexed ref);
     event LoanRejected(uint256 indexed id, bytes32 reason);
     event LoanCancelled(uint256 indexed id);
     event Repaid(uint256 indexed id, address indexed payer, address token, uint256 amount, uint256 credit, uint256 rate);
@@ -100,6 +109,7 @@ contract LoanBook {
     error OverDailyCap();
     error NotDue();
     error TransferFailed();
+    error BadSecurityBps();
 
     modifier onlyPool() {
         if (msg.sender != pool) revert NotPool();
@@ -139,15 +149,23 @@ contract LoanBook {
         external
         returns (uint256 id)
     {
-        if (recipient == address(0) || recipient == msg.sender || recipient == pool) revert BadRecipient();
+        id = _open(msg.sender, recipient, principal, security, floorRate, term);
+        if (security > 0) _pull(usdt, msg.sender, address(this), security);
+    }
+
+    function _open(address borrower, address recipient, uint96 principal, uint96 security, uint64 floorRate, uint32 term)
+        private
+        returns (uint256 id)
+    {
+        if (recipient == address(0) || recipient == borrower || recipient == pool) revert BadRecipient();
         if (principal < minLoan || principal > maxLoan) revert BadAmount();
-        if (security == 0 || floorRate == 0) revert BadAmount();
+        if (floorRate == 0) revert BadAmount();
         if (term < 1 days || term > maxTerm) revert BadTerm();
 
         uint96 fee = uint96((uint256(principal) * feeBps) / BPS);
         id = ++loanCount;
         _loans[id] = Loan({
-            borrower: msg.sender,
+            borrower: borrower,
             recipient: recipient,
             principal: principal,
             fee: fee,
@@ -157,10 +175,10 @@ contract LoanBook {
             requestedAt: uint40(block.timestamp),
             dueAt: 0,
             term: term,
+            securityBps: 0,
             status: Status.Requested
         });
-        _pull(usdt, msg.sender, address(this), security);
-        emit LoanRequested(id, msg.sender, recipient, principal, fee, security, floorRate, term);
+        emit LoanRequested(id, borrower, recipient, principal, fee, security, floorRate, term);
     }
 
     /// @notice Take back the security of a request the agent has not acted on.
@@ -191,15 +209,37 @@ contract LoanBook {
 
     // ---------------------------------------------------------------- the agent
 
-    /// @notice Pay the recipient from the pool's wallet. `rate` is the current market rate.
-    function disburse(uint256 id, uint64 rate) external onlyPool {
+    /// @notice Open a loan for a person's agent that paid its security to the pool over x402.
+    /// The security moves from the pool's wallet into this contract and goes back to
+    /// `borrower` when the loan closes. `person` is a one-way reference to the Self-verified
+    /// person behind the agent, so all of one person's agents share one record.
+    function openLoanFor(
+        address borrower,
+        address recipient,
+        uint96 principal,
+        uint96 security,
+        uint64 floorRate,
+        uint32 term,
+        bytes32 person
+    ) external onlyPool returns (uint256 id) {
+        if (borrower == address(0)) revert NotBorrower();
+        id = _open(borrower, recipient, principal, security, floorRate, term);
+        if (security > 0) _pull(usdt, pool, address(this), security);
+        emit OpenedFor(id, borrower, person);
+    }
+
+    /// @notice Pay the recipient from the pool's wallet. `rate` is the current market rate;
+    /// `reqBps` is the security this borrower must leave, never more than `securityBps`.
+    function disburse(uint256 id, uint64 rate, uint16 reqBps) external onlyPool {
         Loan storage l = _loans[id];
         if (l.status != Status.Requested) revert BadStatus(l.status);
         if (block.timestamp > l.requestedAt + REQUEST_TTL) revert RequestExpired();
         if (rate < l.floorRate) revert RateBelowFloor();
+        if (reqBps > securityBps) revert BadSecurityBps();
         uint256 debt = uint256(l.principal) + l.fee;
-        // security valued at the market rate must cover the debt times securityBps
-        if (uint256(l.security) * rate * BPS < debt * RATE_SCALE * securityBps) revert NotEnoughSecurity();
+        // security valued at the market rate must cover the debt times reqBps
+        if (uint256(l.security) * rate * BPS < debt * RATE_SCALE * reqBps) revert NotEnoughSecurity();
+        l.securityBps = reqBps;
 
         uint256 day = block.timestamp / 1 days;
         uint256 today = disbursedOnDay[day] + l.principal;
@@ -209,7 +249,7 @@ contract LoanBook {
         l.status = Status.Active;
         l.dueAt = uint40(block.timestamp + l.term);
         _pull(cngn, pool, l.recipient, l.principal);
-        emit LoanPaid(id, l.recipient, l.principal, rate, l.dueAt);
+        emit LoanPaid(id, l.recipient, l.principal, rate, l.dueAt, reqBps);
     }
 
     /// @notice Turn a request down; the security goes back at once.
@@ -241,6 +281,23 @@ contract LoanBook {
         if (l.repaid >= l.principal + l.fee) _close(id, l);
     }
 
+    /// @notice Record a USDT repayment the borrower already paid to the pool over x402.
+    /// `ref` is the x402 settlement transaction. Credits at most what is owed at `rate`,
+    /// never below the borrower's floor.
+    function recordRepayment(uint256 id, uint96 usdtAmount, uint64 rate, bytes32 ref) external onlyPool {
+        Loan storage l = _loans[id];
+        if (l.status != Status.Active) revert BadStatus(l.status);
+        if (rate < l.floorRate) revert RateBelowFloor();
+        if (usdtAmount == 0 || ref == bytes32(0)) revert BadAmount();
+        uint96 owed = _outstanding(l);
+        uint256 credit = (uint256(usdtAmount) * rate) / RATE_SCALE;
+        if (credit > owed) credit = owed;
+        l.repaid += uint96(credit);
+        emit Repaid(id, l.borrower, address(usdt), usdtAmount, credit, rate);
+        emit RepaymentRecorded(id, ref);
+        if (l.repaid >= l.principal + l.fee) _close(id, l);
+    }
+
     /// @notice Close an overdue or under-secured loan from its security.
     /// Only what is owed (at `rate`, never below the floor) is taken; the rest goes back.
     function settle(uint256 id, uint64 rate) external onlyPool {
@@ -249,7 +306,9 @@ contract LoanBook {
         if (rate < l.floorRate) revert RateBelowFloor();
         uint96 owed = _outstanding(l);
         bool overdue = block.timestamp > uint256(l.dueAt) + GRACE;
-        bool thin = uint256(l.security) * rate * BPS < uint256(owed) * RATE_SCALE * settleBelowBps;
+        // the cushion below this loan's own security level, scaled like the default one
+        uint256 belowBps = (uint256(l.securityBps) * settleBelowBps) / securityBps;
+        bool thin = uint256(l.security) * rate * BPS < uint256(owed) * RATE_SCALE * belowBps;
         if (!overdue && !thin) revert NotDue();
 
         uint256 need = _ceilDiv(uint256(owed) * RATE_SCALE, rate);
@@ -289,10 +348,10 @@ contract LoanBook {
         return _ceilDiv(uint256(_outstanding(l)) * RATE_SCALE, rate);
     }
 
-    /// @notice Minimum USDT security for a loan of `principal` at market `rate`.
-    function securityFor(uint96 principal, uint64 rate) external view returns (uint256) {
+    /// @notice Minimum USDT security for a loan of `principal` at market `rate`, at `bps`.
+    function securityFor(uint96 principal, uint64 rate, uint16 bps) external view returns (uint256) {
         uint256 debt = uint256(principal) + (uint256(principal) * feeBps) / BPS;
-        return _ceilDiv(debt * RATE_SCALE * securityBps, uint256(rate) * BPS);
+        return _ceilDiv(debt * RATE_SCALE * bps, uint256(rate) * BPS);
     }
 
     // ---------------------------------------------------------------- internal

@@ -43,11 +43,11 @@ contract LoanBookCeloTest is Test {
     function test_real_tokens_full_loan() public {
         if (!live) return;
         uint96 p = 2_000e6;
-        uint96 sec = uint96(book.securityFor(p, RATE));
+        uint96 sec = uint96(book.securityFor(p, RATE, 12_500));
         vm.prank(ada);
         uint256 id = book.openLoan(shop, p, sec, 1_396_800_000, 7 days);
         vm.prank(pool);
-        book.disburse(id, RATE);
+        book.disburse(id, RATE, 12_500);
         assertEq(CNGN.balanceOf(shop), p, "shop received real cNGN");
 
         uint256 need = book.usdtToClose(id, RATE);
@@ -61,15 +61,36 @@ contract LoanBookCeloTest is Test {
     function test_real_cngn_repay() public {
         if (!live) return;
         uint96 p = 1_000e6;
-        uint96 sec = uint96(book.securityFor(p, RATE));
+        uint96 sec = uint96(book.securityFor(p, RATE, 12_500));
         vm.prank(ada);
         uint256 id = book.openLoan(shop, p, sec, 1_396_800_000, 7 days);
         vm.prank(pool);
-        book.disburse(id, RATE);
+        book.disburse(id, RATE, 12_500);
         vm.startPrank(shop);
         CNGN.approve(address(book), type(uint256).max);
         book.repay(id, 1_015e6 - 15e6); // shop pays back most of it in cNGN
         vm.stopPrank();
         assertEq(book.outstanding(id), 15e6);
+    }
+
+    function test_real_tokens_agent_loan_over_x402() public {
+        if (!live) return;
+        address agent = makeAddr("agent");
+        uint96 p = 1_000e6;
+        uint96 sec = uint96(book.securityFor(p, RATE, 5_000));
+        vm.prank(HOLDER);
+        USDT.transfer(pool, 5e6); // stands in for security + repayment the agent paid the pool over x402
+        vm.prank(pool);
+        USDT.approve(address(book), type(uint256).max);
+        vm.prank(pool);
+        uint256 id = book.openLoanFor(agent, shop, p, sec, 1_396_800_000, 7 days, keccak256("person"));
+        vm.prank(pool);
+        book.disburse(id, RATE, 5_000);
+        assertEq(CNGN.balanceOf(shop), p, "shop received real cNGN");
+        uint256 need = book.usdtToClose(id, RATE);
+        vm.prank(pool);
+        book.recordRepayment(id, uint96(need), RATE, keccak256("x402"));
+        assertEq(uint8(book.loan(id).status), uint8(LoanBook.Status.Closed));
+        assertEq(USDT.balanceOf(agent), sec, "security back to the agent in real USDT");
     }
 }
