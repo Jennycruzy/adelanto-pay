@@ -26,6 +26,29 @@ Built on Celo mainnet:
 
 People are never turned away for skipping Self: they simply leave more security, so the lender is covered either way. Agents are, because an agent with no real person behind it could borrow and disappear; Self is how the lending agent knows whose record an agent's loan belongs to. Linking is privacy-preserving: ADELANTO stores only a one-way hash of Self's per-person nullifier, never a name, document or date of birth.
 
+## The limits are live and enforced
+
+Every limit on the agents is checked on every call, on Celo mainnet. Two layers hold them: the lender's Altana wallet refuses its own agent, and ADELANTO's server refuses other people's AI agents before they can pay.
+
+**The lending agent: held by the wallet itself.** The agent's session key may pay out at most ₦10,000 cNGN and 8 USD₮ a day. The Altana wallet counts what the key has spent and refuses any call over the cap, whatever the agent's code tries. Read it yourself: `spendInfos(keyHash)` on the pool wallet [`0xc697…9518`](https://celo.blockscout.com/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518) returns the limit and today's spend; the [agent page](https://pay.adelanto.space/agent) shows it live, refreshed every minute ([`web/facts.ts`](web/facts.ts)).
+
+| Limit | Enforced on mainnet |
+|---|---|
+| ₦10,000 cNGN a day | 3 Dec, 12:51 and 20:20 UTC: the agent tried to sell ₦9,000 back to dollars after the day's cap was used; the wallet answered `spend_limit_exceeded` both times. The agent kept the naira and sold it at 00:02 UTC the next day, when the new day's cap opened ([`agent/src/main.ts:157`](agent/src/main.ts#L157)) |
+| Contract allowlist | A plain cNGN transfer from the key, off the list, is refused with `call_not_permitted` before anything is sent ([`agent/src/keycheck.ts`](agent/src/keycheck.ts)) |
+| Revoke | A second key was granted on the same wallet ([0x1363bfc3…](https://celo.blockscout.com/tx/0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05)), revoked ([0x515f6f37…](https://celo.blockscout.com/tx/0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4)), and its next call was refused |
+| Expiry | The key stops working on 18 Dec 2026 without anyone acting ([`agent/src/grant.ts`](agent/src/grant.ts)) |
+
+**Other people's AI agents: held by the server, before payment.** Each refusal below comes back before the agent pays anything, and every one is logged on the [agent page](https://pay.adelanto.space/agent).
+
+| Limit | Answer | Code |
+|---|---|---|
+| No verified Self Agent ID | `401`, live: refused on mainnet on 4 Dec, try it with the `curl` in [For AI agents](#for-ai-agents-x402--self-agent-id) | [`web/self.ts:49`](web/self.ts#L49) |
+| The person's credit line, shared by all their agents and wallets | `429` | [`web/agents.ts:168`](web/agents.ts#L168) |
+| The limit the human set for this one agent in "My AI agents" | `429` | [`web/myAgents.ts:54`](web/myAgents.ts#L54), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
+| Agent blocked by its human | `403` | [`web/myAgents.ts:53`](web/myAgents.ts#L53) |
+| A late loan anywhere on the person's record | `403` on every agent | [`web/agents.ts:165`](web/agents.ts#L165) |
+
 ## Onchain identity
 
 | | |
