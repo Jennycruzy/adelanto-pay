@@ -1,6 +1,6 @@
 # ADELANTO
 
-**Pay anyone in naira from your MiniPay dollars. Your agent pays the loan back on its own from the next dollars you receive, inside limits you set and can cancel.**
+**Pay anyone in naira now and pay back from your next dollars, yourself in MiniPay or through your AI agent. Credit follows the verified person, and the lending agent works only inside an Altana key the lender can revoke.**
 
 Rent is due today. Payday is Friday. Your savings are in dollars.
 ADELANTO pays the naira bill now in cNGN, holds a little of your USDT as security, and closes the loan from your next deposit, so your savings stay in dollars.
