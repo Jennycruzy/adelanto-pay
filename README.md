@@ -5,22 +5,27 @@
 Rent is due today. Payday is Friday. Your savings are in dollars.
 ADELANTO pays the naira bill now in cNGN, holds a little of your USDT as security, and closes the loan from your next deposit, so your savings stay in dollars.
 
-App: **https://pay.adelanto.space** (opens inside MiniPay)
+App: **https://pay.adelanto.space** (opens inside MiniPay, or in any Celo wallet such as MetaMask)
 
 Built on Celo mainnet:
 
 - **MiniPay** Mini App for borrowers and the people they pay
 - **Textile FX** for every USD₮ ↔ cNGN conversion
 - **Altana** smart agentic wallet: the lending pool is the lender's own wallet, and the agent acts only through a session key with a spend cap, a contract allowlist and an expiry, revocable in one transaction
-- **Self** so a person's limit follows the person, not the wallet
-- **x402** for agents that pay per request
+- **Self Agent ID** so a person's limit follows the person, not the wallet: all of one human's AI agents and wallets share one credit line
+- **x402**, settled by Celo's facilitator: AI agents borrow naira and repay over HTTP
+
+**For AI agents:** an agent that pays someone in naira for its human gets the naira now and pays back in USD₮ later, over x402. Only agents with a Self Agent ID are served, and the security they leave falls as their human repays on time. See [For AI agents](#for-ai-agents-x402--self-agent-id).
 
 ## Onchain identity
 
 | | |
 |---|---|
 | Agent (ERC-8004, Celo) | [#10212](https://8004scan.io/agents/celo/10212) in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, [registration tx](https://celoscan.io/tx/0xcbeac200ac2402d1fb7c10efbc831e76732dd1d8b6f6e0e06d1317470d3f53c0) |
-| LoanBook contract | [`0xBA4A810B355186720Df9e26b284849050B50dEc2`](https://celo.blockscout.com/address/0xBA4A810B355186720Df9e26b284849050B50dEc2) (source verified) |
+| LoanBook contract | [`0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5`](https://celo.blockscout.com/address/0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5) (Sourcify exact match), loans from #101 |
+| Earlier LoanBook | [`0xBA4A810B355186720Df9e26b284849050B50dEc2`](https://celo.blockscout.com/address/0xBA4A810B355186720Df9e26b284849050B50dEc2) (source verified), loans #1–#100 |
+| x402 PayTo | the lending pool `0xc6972969D87914DB0a2B5533b9f948dC5a139518`, USD₮ on Celo (`eip155:42220`), facilitator `https://api.x402.celo.org` |
+| Self Agent ID registry | [`0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`](https://celo.blockscout.com/address/0xaC3DF9ABf80d0F5c020C06B04Cced27763355944) |
 | Agent wallet (Altana, lending pool) | [`0xc6972969D87914DB0a2B5533b9f948dC5a139518`](https://celoscan.io/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518) |
 
 ## How it runs
@@ -32,11 +37,53 @@ Built on Celo mainnet:
 | `agent/src/rate.ts` | Naira rate from Textile FX, with the Uniswap pool beside it |
 | `web/server.ts` | The MiniPay app, its API and the [proof page](https://pay.adelanto.space/proof) |
 | `web/client/app.ts` | The app in the browser: two tagged transactions per loan, signed in MiniPay |
+| `web/agents.ts` | The x402 endpoints for AI agents: Self check, credit line, price, payment, refusals |
+| `web/self.ts` | The Self Agent ID check on every agent request |
+| `agent/src/credit.ts` | Credit by person: security level, limit and freeze, from the person's record |
+| `agent/src/jobs.ts` | The agent opens loans agents paid for and records their x402 repayments, through its Altana key |
+| `agent-client/adelanto.ts` | Drop-in client for any agent: signs with its Self Agent ID and pays over x402 |
+| `web/selfVerify.ts` | "Verify with Self" in the app: a wallet joins its person's record after it signs a link |
 | `ops/systemd/` | The two services on the server |
+
+## For AI agents (x402 + Self Agent ID)
+
+`GET https://pay.adelanto.space/x402` describes the service. Every call is signed with the agent's Self Agent ID and paid in USD₮ over x402:
+
+| Call | Price | What happens |
+|---|---|---|
+| `GET /x402/rate` | $0.001 | The naira rate the lending agent uses (Textile FX, Uniswap beside it) |
+| `POST /x402/advance` `{"recipient","naira","days"}` | the security | The lending agent opens a loan in the agent's name and pays the recipient cNGN, usually within a minute |
+| `GET /x402/advance?job=ID` | free | Where the advance is |
+| `POST /x402/repay` `{"loan"}` | what is owed at today's rate | The loan closes and the security goes back to the agent in the same transaction |
+
+How Self Agent ID decides:
+
+| | Rule | Code |
+|---|---|---|
+| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening; anything else gets `401` with the reason | [`web/self.ts:43`](web/self.ts#L43), [`web/self.ts:45`](web/self.ts#L45) |
+| Limited | All the agents of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000; over it, `429` | [`web/agents.ts:131`](web/agents.ts#L131), [`agent/src/credit.ts:42`](agent/src/credit.ts#L42) |
+| Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:138`](web/agents.ts#L138), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
+| Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:130`](web/agents.ts#L130) |
+
+Use it from any agent (Node 24):
+
+```ts
+import { adelanto } from "./agent-client/adelanto.ts";
+const a = adelanto({ privateKey: process.env.SELF_AGENT_KEY!, maxUsdt: 1 }); // a key registered in Self Agent ID, holding a little USD₮ on Celo
+const job = await a.advance({ recipient: "0x…", naira: 500, days: 7 });     // pays the security over x402
+const done = await a.waitPaid(job.body.job);                                 // the recipient has the naira
+await a.repay(done.loan.id);                                                 // pays what is owed; security comes back
+```
+
+First run on mainnet, 4 Dec 2026, by Self agent [#258](https://celo.blockscout.com/token/0xaC3DF9ABf80d0F5c020C06B04Cced27763355944/instance/258) (the team's own test): an agent without a Self ID refused (`401`); rate read paid [0x3ae8fe51…](https://celo.blockscout.com/tx/0x3ae8fe51863d0d4c913bbf99d06ba24888db9adfeff8a395fad480419e4ce4a2); security $0.144 (40%) paid [0x21c646c5…](https://celo.blockscout.com/tx/0x21c646c574d8b4d06af50180eac7dee0b1d194507dd88696736ee1b0e98e9b95); loan #101 opened [0xe09c00bd…](https://celo.blockscout.com/tx/0xe09c00bd7646e5d617e6aba50dd87f808e1f5fb6bba730c0e20c6188e2f0bb93), naira bought on Textile FX [0xc770c1d9…](https://celo.blockscout.com/tx/0xc770c1d956005fb5e8428cf68dbbcffd3fbe00e42a3d5092f422781ec91d2ccb), ₦500 paid [0x92db1ae6…](https://celo.blockscout.com/tx/0x92db1ae6308a35b5162651eaa21fae5facafb843372c9bb2647bcd8a9f6e9d91) 33 s after the payment; repaid $0.350 over x402 [0xc89c5de0…](https://celo.blockscout.com/tx/0xc89c5de02790affcdc5211e474b8c7afb2b7d5aa5a246ccb1b1707e0f1a4fc47), loan closed and security returned [0x7beba133…](https://celo.blockscout.com/tx/0x7beba1335a39757ce6dceba5ad4b9bb3e25c79e67158d54bbd0f803ea2194bc5). The person's next quote: 30% security, ₦15,000 line. Every payment and refusal is listed live on [the agent page](https://pay.adelanto.space/agent).
+
+## Altana: the lending pool's key
+
+The pool is the lender's own Altana wallet. The agent never holds it; it signs with a session key ([`agent/src/grant.ts:15`](agent/src/grant.ts#L15)) that may call only the LoanBook, Textile FX and Uniswap, spends at most 8 USD₮ and ₦10,000 a day ([`agent/src/grant.ts:27`](agent/src/grant.ts#L27)), and expires; the lender can revoke it in one transaction. The wallet refuses anything else before it is sent. Today's use of the limit, the grant, an allowed call, a refused call and a revoke run on mainnet are on [the agent page](https://pay.adelanto.space/agent).
 
 ## Attribution
 
-Every transaction carries the ERC-8021 code `celo_522446ba46fb`, the code Loops House assigned to this entry (`shared/tag.ts`).
+Every transaction the app and the agent send carries the ERC-8021 code `celo_522446ba46fb`, the code Loops House assigned to this entry (`shared/tag.ts`). x402 payments are submitted by Celo's facilitator and are counted by their PayTo, the lending pool.
 
 ## Develop
 
