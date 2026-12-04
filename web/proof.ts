@@ -108,13 +108,14 @@ export function agentSection(db: Db, facts: Facts, nowSec = Math.floor(Date.now(
   <h3>What the key may do</h3>
   <ul class="powers">
     <li>Pay a loan's recipient, collect a repayment, close an overdue loan from its security, or refuse a request: LoanBook ${addr(LOAN_BOOK)} only</li>
+    <li>Open a loan that a Self-verified agent paid its security for over x402, and record that agent's x402 repayment, which closes the loan and returns its security: the same LoanBook only</li>
     <li>Swap on Textile FX ${addr("0xa9AA0a64769cBed4d3B1Ceb4Df01CdE915C235b3")} and, as a fallback, Uniswap</li>
     <li>Approve USD₮ and cNGN for those swaps, approved and spent in one transaction</li>
     <li>Nothing else: any other call, or anything over today's limit, is refused by the wallet</li>
   </ul>
   <h3>Ratings from borrowers</h3>
   <p class="muted">After a loan closes, its borrower can rate the agent on the ERC-8004 reputation registry. Only ratings from the loan's own borrower count.</p>
-  ${ratings.length ? `<p><b class="stars">${avg.toFixed(1)} ★</b> from ${ratings.length} closed loan${ratings.length === 1 ? "" : "s"}</p><div class="scroll"><table><thead><tr><th>Loan</th><th>Borrower</th><th>Rating</th></tr></thead><tbody>${ratingRows}</tbody></table></div>` : `<p class="muted">No ratings yet: the first loan is still open.</p>`}
+  ${ratings.length ? `<p><b class="stars">${avg.toFixed(1)} ★</b> from ${ratings.length} closed loan${ratings.length === 1 ? "" : "s"}</p><div class="scroll"><table><thead><tr><th>Loan</th><th>Borrower</th><th>Rating</th></tr></thead><tbody>${ratingRows}</tbody></table></div>` : `<p class="muted">No ratings yet.</p>`}
 </section>`;
 }
 
