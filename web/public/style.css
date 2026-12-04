@@ -141,7 +141,7 @@ button.busy::after {
 .agent-row .who b { display: block; }
 .agent-row .who span { font-size: 13px; color: var(--muted); }
 .agent-row .ctl { display: flex; gap: 8px; align-items: center; }
-.agent-row select { flex: 1; min-width: 0; padding: 8px 10px; }
+.agent-row select, .agent-row input { flex: 1; min-width: 0; padding: 8px 10px; }
 .agent-row button { width: auto; padding: 8px 14px; }
 .agent-row.blocked .who b { color: var(--muted); text-decoration: line-through; }
 .status { margin-top: 12px; font-size: 15px; font-weight: 600; }

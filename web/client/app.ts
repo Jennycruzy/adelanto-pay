@@ -297,7 +297,7 @@ function renderSelf() {
   }
 }
 
-type MyAgent = { agentId: number; address: string; open: string; loans: number; cap: number | null; blocked: boolean };
+type MyAgent = { agentId: number; address: string; usdt: string | null; open: string; loans: number; cap: number | null; blocked: boolean };
 const CAPS = [null, 500, 1000, 2000, 3000, 5000, 10000];
 
 let agentsAt = 0;
@@ -320,7 +320,7 @@ async function loadAgents(force = false) {
       const b = document.createElement("b");
       b.textContent = `Self agent #${a.agentId}`;
       const s = document.createElement("span");
-      s.textContent = `${a.blocked ? "Blocked" : `${naira(BigInt(a.open))} open`} · ${a.loans} loan${a.loans === 1 ? "" : "s"} · ${a.address.slice(0, 6)}…${a.address.slice(-4)}`;
+      s.textContent = `${a.usdt != null ? `${dollars(BigInt(a.usdt))} USD₮ · ` : ""}${a.blocked ? "Blocked" : `${naira(BigInt(a.open))} open`} · ${a.loans} loan${a.loans === 1 ? "" : "s"} · ${a.address.slice(0, 6)}…${a.address.slice(-4)}`;
       who.append(b, s);
       const ctl = document.createElement("div");
       ctl.className = "ctl";
@@ -340,7 +340,21 @@ async function loadAgents(force = false) {
       btn.textContent = a.blocked ? "Unblock" : "Block";
       btn.onclick = () => setAgentLimit(a.agentId, a.blocked ? a.cap : null, !a.blocked);
       ctl.append(sel, btn);
-      row.append(who, ctl);
+      const fund = document.createElement("div");
+      fund.className = "ctl";
+      const amt = document.createElement("input");
+      amt.type = "number";
+      amt.inputMode = "decimal";
+      amt.min = "0.1";
+      amt.step = "0.01";
+      amt.placeholder = "$ amount";
+      amt.setAttribute("aria-label", `Dollars to add to agent #${a.agentId}`);
+      const add = document.createElement("button");
+      add.className = "secondary";
+      add.textContent = "Add dollars";
+      add.onclick = () => fundAgent(a, amt.value, add);
+      fund.append(amt, add);
+      row.append(who, ctl, fund);
       return row;
     }),
   );
@@ -363,6 +377,25 @@ async function setAgentLimit(agentId: number, cap: number | null, blocked: boole
     say("agents-status", blocked ? `Agent #${agentId} is blocked. It is refused from its next request.` : `Saved. Agent #${agentId} ${cap ? `may have up to ${naira(BigInt(cap) * 1_000_000n)} open` : "shares your line"}.`, "ok");
   } catch (e: any) {
     say("agents-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  }
+  await loadAgents(true);
+}
+
+/** Send USD₮ from this wallet to one of the person's own agents, so it can pay its security over x402. */
+async function fundAgent(a: MyAgent, value: string, btn: HTMLButtonElement) {
+  const v = Number(value);
+  if (!Number.isFinite(v) || v < 0.1 || v > 50) return say("agents-status", "Type how many dollars to add, between $0.10 and $50.", "warn");
+  const amount = BigInt(Math.round(v * 1e6));
+  if (me && BigInt(me.usdt) < amount) return say("agents-status", `You have ${dollars(BigInt(me.usdt))} of USD₮.`, "warn");
+  btn.disabled = true;
+  try {
+    const hash = await send(cfg.usdt, encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [getAddress(a.address), amount] }), `Add ${dollars(amount)} to agent #${a.agentId}`, "agents-status");
+    say("agents-status", `Done: ${dollars(amount)} of USD₮ is with agent #${a.agentId}. ${txLink(hash)}`, "ok");
+    await refresh().catch(() => {});
+  } catch (e: any) {
+    say("agents-status", isRejection(e) ? "Cancelled. Nothing was sent." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  } finally {
+    btn.disabled = false;
   }
   await loadAgents(true);
 }

@@ -9,7 +9,10 @@
 // The x402 endpoints (agents.ts) obey these: a blocked agent gets 403, an agent
 // over its own cap gets 429, on top of the person's shared line.
 import { getAgentsForHuman } from "@selfxyz/agent-sdk";
-import { getAddress, isAddress, verifyMessage, type Address, type Hex } from "viem";
+import { createPublicClient, erc20Abi, getAddress, http, isAddress, verifyMessage, type Address, type Hex } from "viem";
+import { celo } from "viem/chains";
+import { PUBLIC_RPC } from "../shared/config.ts";
+import { TOKENS } from "../shared/celo.ts";
 import { logAction, type Db } from "../agent/src/db.ts";
 import { personOfAgent } from "./self.ts";
 
@@ -63,6 +66,9 @@ function linkedPerson(db: Db, wallet: Address): string {
   return p.person_ref;
 }
 
+const reader = createPublicClient({ chain: celo, transport: http(PUBLIC_RPC) });
+const usdtOf = (a: string) => reader.readContract({ address: TOKENS.USDT as Address, abi: erc20Abi, functionName: "balanceOf", args: [a as Address] }).catch(() => null);
+
 const cache = new Map<string, { at: number; agents: any[] }>();
 async function selfAgentsOf(w: Address) {
   const hit = cache.get(w);
@@ -85,10 +91,12 @@ export async function myAgents(db: Db, address: string) {
   const fromUse = (db.prepare("SELECT wallet, agent_id FROM people WHERE person_ref = ? AND kind = 'agent'").all(human.person_ref) as { wallet: string; agent_id: number }[]).map((r) => ({ agentId: r.agent_id, address: getAddress(r.wallet) as string }));
   const seen = new Map<number, string>();
   for (const a of [...fromSelf, ...fromUse]) if (!seen.has(a.agentId)) seen.set(a.agentId, a.address);
+  const balances = await Promise.all([...seen.values()].map(usdtOf));
+  const usdt = new Map([...seen.keys()].map((id, i) => [id, balances[i]]));
   const agents = [...seen].sort((a, b) => a[0] - b[0]).map(([agentId, addr]) => {
     const l = limitOf(db, agentId);
     const loans = db.prepare("SELECT COUNT(*) n FROM loans WHERE borrower = ?").get(addr.toLowerCase()) as { n: number };
-    return { agentId, address: addr, open: agentOpen(db, addr).toString(), loans: Number(loans.n), cap: l?.cap == null ? null : Number(l.cap / NAIRA), blocked: !!l?.blocked };
+    return { agentId, address: addr, usdt: usdt.get(agentId)?.toString() ?? null, open: agentOpen(db, addr).toString(), loans: Number(loans.n), cap: l?.cap == null ? null : Number(l.cap / NAIRA), blocked: !!l?.blocked };
   });
   return { address: w, linked: true, agents };
 }
