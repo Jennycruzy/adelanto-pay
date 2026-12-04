@@ -15,11 +15,13 @@
     "agentKey": {
       "signer": "0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd",
       "keyHash": "0xb5302415b6e684094418f116d8bb08a01d5ad9e0d9ce90fea1e79a5edfc8c15c",
-      "grantTx": "0x5aeb51f5c13b02558458aa2d932dfc45be826a3836359f9d17257ef29db4cc21",
-      "expires": "2026-12-16T21:25:23Z",
+      "grantTx": "0xcf2983559d456e9a31f0e96f58d9d81feade119ed22c2fcd14f8ca75d3336fb8",
+      "expires": "2026-12-18T14:36:42Z",
       "permissions": "agent/src/grant.ts",
       "allowedCallTx": "0x858a4b3a54116f3629a72d0b0891bf62e83e1c451b7b244c2c99cf71b888ad79",
-      "refusedCall": "cNGN transfer out of the pool -> call_not_permitted"
+      "refusedCall": "cNGN transfer out of the pool -> call_not_permitted",
+      "firstGrantTx": "0x5aeb51f5c13b02558458aa2d932dfc45be826a3836359f9d17257ef29db4cc21",
+      "regrant": "same key, permissions replaced for the new LoanBook (open loans for Self-verified agents, record x402 repayments)"
     },
     "revokeRun": {
       "at": "2026-12-02T13:41:51Z",

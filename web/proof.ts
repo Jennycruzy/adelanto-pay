@@ -2,7 +2,7 @@
 // and the rate it used, each with its transaction on Celo.
 import { readFileSync } from "node:fs";
 import type { Db, LoanRow } from "../agent/src/db.ts";
-import { LOAN_BOOK, TOKENS } from "../shared/celo.ts";
+import { EARLIER_LOAN_BOOK, LOAN_BOOK, TOKENS } from "../shared/celo.ts";
 import { TAG } from "../shared/tag.ts";
 import { naira, dollars } from "../shared/terms.ts";
 import { AGENT_ID } from "../shared/reputation.ts";
@@ -20,6 +20,7 @@ const when = (t?: number | null) => (t ? new Date(t * 1000).toISOString().replac
 const rateText = (r?: string | null) => (r ? `₦${(Number(r) / 1e6).toLocaleString("en-NG", { maximumFractionDigits: 2 })}` : "");
 
 /** The agent key's grant and the revoke run, as recorded in deployments/celo.json. */
+import { agentsSection } from "./agentsProof.ts";
 const SETUP = JSON.parse(readFileSync(new URL("../deployments/celo.json", import.meta.url), "utf8")).setup;
 
 const REFUSAL: Record<string, string> = {
@@ -35,7 +36,8 @@ export function keySection(db: Db): string {
     .prepare("SELECT at, kind, reason FROM actions WHERE ok = 0 AND reason LIKE '%limit is used up%' ORDER BY id DESC LIMIT 5")
     .all() as any[];
   const live = [
-    `<tr><td>Key granted by the lender</td><td>Done</td><td>${tx(k.grantTx)}</td></tr>`,
+    `<tr><td>Key granted by the lender</td><td>Done</td><td>${tx(k.firstGrantTx ?? k.grantTx)}</td></tr>`,
+    ...(k.firstGrantTx ? [`<tr><td>Same key re-granted for the new LoanBook: open loans for Self-verified agents, record their x402 repayments; old permissions replaced</td><td>Done</td><td>${tx(k.grantTx)}</td></tr>`] : []),
     `<tr><td>Allowed call: approve USD₮ to Textile FX</td><td>Done</td><td>${tx(k.allowedCallTx)}</td></tr>`,
     `<tr><td>Send cNGN out of the pool to any other address</td><td>${REFUSAL.call_not_permitted}</td><td class="muted">nothing sent</td></tr>`,
     ...capped.map(
@@ -118,7 +120,8 @@ export function agentSection(db: Db, facts: Facts, nowSec = Math.floor(Date.now(
 
 export function proofPage(db: Db, facts: Facts = {}): string {
   const loans = db.prepare("SELECT * FROM loans ORDER BY id DESC").all() as LoanRow[];
-  const actions = db.prepare("SELECT * FROM actions WHERE kind != 'checked' ORDER BY id DESC LIMIT 200").all() as any[];
+  // x402 payments and refusals have their own section (agentsProof.ts); the loan steps they lead to stay here.
+  const actions = db.prepare("SELECT * FROM actions WHERE kind NOT IN ('checked', 'x402_rate', 'x402_advance', 'x402_repaid', 'x402_refused') ORDER BY id DESC LIMIT 200").all() as any[];
   const rate = db.prepare("SELECT * FROM rates ORDER BY at DESC LIMIT 1").get() as any;
   const paid = loans.filter((l) => l.paid_tx);
   const total = paid.reduce((s, l) => s + BigInt(l.principal), 0n);
@@ -145,6 +148,8 @@ export function proofPage(db: Db, facts: Facts = {}): string {
         : a.kind === "reject" ? `Refused: ${esc(d.reason ?? "")}`
         : a.kind === "convert" ? (a.ok ? `Bought ${naira(BigInt(d.bought ?? 0))} for ${dollars(BigInt(d.sold ?? 0))} on Textile FX` : `Textile FX could not fill: ${esc(a.reason ?? "")}; ${esc(d.fallback ?? "")}`)
         : a.kind === "treasury" ? (a.ok ? `Pool: sold ${naira(BigInt(d.sold ?? 0))} for ${dollars(BigInt(d.bought ?? 0))} on Textile FX, kept ₦3,000 for loans` : `Pool: held ${naira(BigInt(d.sold ?? 0))} in naira (${esc(a.reason ?? "")})`)
+        : a.kind === "x402_open" ? "Opened the loan a Self agent paid security for over x402"
+        : a.kind === "x402_repay" ? "Recorded the agent's x402 repayment: loan closed, security back to the agent"
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
       return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : "Pool"}</td><td>${what}</td>
@@ -165,6 +170,8 @@ export function proofPage(db: Db, facts: Facts = {}): string {
 <p class="lede">It lends naira from a lender's dollars, pays the person you owe, and collects the repayment when dollars reach your wallet. Each loan, payout, refusal and repayment below is a transaction on Celo mainnet, read from the LoanBook contract. Every transaction from this app carries the attribution code <code>${esc(TAG)}</code>.</p>
 
 ${agentSection(db, facts)}
+
+${agentsSection(db)}
 
 <section class="stats rise d1">
   <div><b>${loans.length}</b><span>loan requests</span></div>
@@ -190,9 +197,10 @@ ${keySection(db)}
 
 <h2>Who acts</h2>
 <table class="kv"><tbody>
-<tr><th>LoanBook contract</th><td>${addr(LOAN_BOOK)} (source verified)</td></tr>
+<tr><th>LoanBook contract</th><td>${addr(LOAN_BOOK)} (source verified): sets each loan's security from the borrower's record, opens loans for Self-verified agents, records their x402 repayments. Loans #1–#100: earlier LoanBook ${addr(EARLIER_LOAN_BOOK)}</td></tr>
+<tr><th>Self Agent ID</th><td>Registry ${addr("0xaC3DF9ABf80d0F5c020C06B04Cced27763355944")}: every agent request is checked against it (signature, a fresh human proof, 18+, sanctions screening)</td></tr>
 <tr><th>Lending wallet (Altana)</th><td>${addr(POOL)}: the lender's own wallet. Keeps its money in dollars; for each loan the agent buys that loan's naira on Textile FX and pays it only to the borrower's recipient, through LoanBook</td></tr>
-<tr><th>Agent session key</th><td>${addr(AGENT_KEY)}: may call LoanBook, Textile FX and Uniswap only; at most 8 USDT and ₦10,000 a day; expires 16 Dec 2026; the lender can revoke it in one transaction</td></tr>
+<tr><th>Agent session key</th><td>${addr(AGENT_KEY)}: may call LoanBook, Textile FX and Uniswap only; at most 8 USDT and ₦10,000 a day; expires ${esc(String(SETUP.agentKey.expires).slice(0, 10))}; the lender can revoke it in one transaction</td></tr>
 <tr><th>Agent identity (ERC-8004)</th><td><a href="https://8004scan.io/agents/celo/10212">#10212</a></td></tr>
 <tr><th>Tokens</th><td>USD₮ ${addr(TOKENS.USDT)}, cNGN ${addr(TOKENS.cNGN)}</td></tr>
 </tbody></table>
