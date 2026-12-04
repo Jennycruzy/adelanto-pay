@@ -11,7 +11,7 @@
 - POST /x402/advance {"recipient":"0x…","naira":1000,"days":7}: price is your USD₮ security; the recipient is paid cNGN, usually within a minute. Poll GET /x402/advance?job=ID (free).
 - POST /x402/repay {"loan":ID}: price is what you owe at today's rate; the loan closes and your security comes back.
 - GET /x402/standing?agent=ID ($0.001): for any seller, whether the human behind a Self agent repays ADELANTO on time. Never says who they are.
-- Limits: all agents of one human share one credit line; the human can give each agent its own limit or block it. Refusals: 401 no Self Agent ID, 403 sanctions / late loan / blocked by its human, 429 over the line or the agent's own limit.
+- Limits: all agents of one human share one credit line; the human can give each agent its own limit, block it, or stop all their agents at once (this also covers agents they register later; repaying stays open). Refusals: 401 no Self Agent ID, 403 sanctions / late loan / blocked by its human / all agents stopped by their human, 429 over the line or the agent's own limit.
 
 ## Tools
 

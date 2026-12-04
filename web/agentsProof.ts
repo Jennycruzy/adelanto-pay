@@ -23,6 +23,7 @@ export const REFUSED: Record<string, string> = {
   over_person_line: "Over the person's credit line",
   not_your_loan: "Tried to repay another person's loan",
   agent_blocked: "Blocked by its human",
+  person_stopped_agents: "All agents stopped by their human",
   over_agent_cap: "Over the limit its human set for this agent",
 };
 
@@ -81,7 +82,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
     .join("");
 
   return `<h2>Agents borrowing over x402</h2>
-<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000, with at most ₦10,000 open at once (what the lending agent may pay out in a day); one late loan freezes the person on every agent. In the app, the person sees all their agents and can give each its own limit or block it, signed with their wallet. How to call it: <a href="/x402">/x402</a>.</p>
+<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000, with at most ₦10,000 open at once (what the lending agent may pay out in a day); one late loan freezes the person on every agent. In the app, the person sees all their agents and can give each its own limit, block it, or stop all of them at once (including agents they register later; repaying stays open), signed with their wallet. How to call it: <a href="/x402">/x402</a>.</p>
 <section class="stats">
   <div><b>${payments.length}</b><span>x402 payments</span></div>
   <div><b>${dollars(paidUsdt)}</b><span>paid over x402</span></div>

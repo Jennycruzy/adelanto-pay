@@ -310,6 +310,15 @@ async function loadAgents(force = false) {
   if (!r?.linked || !list.length) return $("agents-card").classList.add("hidden");
   $("agents-card").classList.remove("hidden");
   $("agents-count").textContent = `${list.length} verified`;
+  const stopped = !!r.stopped;
+  $("agents-stopall").classList.toggle("on", stopped);
+  $("agents-stop-text").textContent = stopped
+    ? "All your agents are stopped: every one is refused, including any you register later. They can still repay."
+    : "Stop every agent at once, including any you register later. They can still repay what they owe.";
+  const stopBtn = $("agents-stop-btn") as HTMLButtonElement;
+  stopBtn.textContent = stopped ? "Resume my agents" : "Stop all my agents";
+  stopBtn.classList.toggle("resume", stopped);
+  stopBtn.onclick = () => setStopAll(!stopped);
   const box = $("agents-list");
   box.replaceChildren(
     ...list.map((a) => {
@@ -375,6 +384,27 @@ async function setAgentLimit(agentId: number, cap: number | null, blocked: boole
     const out = await r.json();
     if (!r.ok) throw new Error(out.error ?? `HTTP ${r.status}`);
     say("agents-status", blocked ? `Agent #${agentId} is blocked. It is refused from its next request.` : `Saved. Agent #${agentId} ${cap ? `may have up to ${naira(BigInt(cap) * 1_000_000n)} open` : "shares your line"}.`, "ok");
+  } catch (e: any) {
+    say("agents-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  }
+  await loadAgents(true);
+}
+
+async function setStopAll(stopped: boolean) {
+  if (!account) return;
+  try {
+    const at = Math.floor(Date.now() / 1000);
+    const message =
+      (stopped
+        ? "ADELANTO: stop all my AI agents.\nNone of my Self agents, now or any I register later, may borrow until I resume them. Repaying stays open."
+        : "ADELANTO: resume my AI agents.\nMy Self agents may borrow again, each within its own limit and my credit line.") + `\nWallet: ${account}\nTime: ${at}`;
+    say("agents-status", "Sign the message in your wallet. It costs nothing and sends nothing.");
+    const hex = ("0x" + Array.from(new TextEncoder().encode(message), (x) => x.toString(16).padStart(2, "0")).join("")) as Hex;
+    const signature: Hex = await eth.request({ method: "personal_sign", params: [hex, account] });
+    const r = await fetch("/api/agents/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: account, stopped, at, signature }) });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error ?? `HTTP ${r.status}`);
+    say("agents-status", stopped ? "All your agents are stopped. Each is refused from its next request; repaying stays open." : "Your agents may borrow again, each within its own limit.", "ok");
   } catch (e: any) {
     say("agents-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
   }

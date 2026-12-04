@@ -47,6 +47,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 | The person's credit line, shared by all their agents and wallets | `429` | [`web/agents.ts:168`](web/agents.ts#L168) |
 | The limit the human set for this one agent in "My AI agents" | `429`, live: on 4 Dec at 21:54 UTC the human set Self agent #258 to ₦500, signed in MiniPay; at 22:04 UTC #258 asked for ₦1,000 through `pay_naira` and was refused (`over_agent_cap`) before paying anything; its USD₮ balance did not move. Listed under Refused on the [agent page](https://pay.adelanto.space/agent) | [`web/myAgents.ts:54`](web/myAgents.ts#L54), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
 | Agent blocked by its human | `403` | [`web/myAgents.ts:53`](web/myAgents.ts#L53) |
+| **Stop all my agents**: the human stopped every agent at once | `403 person_stopped_agents` for every agent of that person, including agents registered with Self after the stop; repaying stays open | [`web/myAgents.ts:162`](web/myAgents.ts#L162), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
 | A late loan anywhere on the person's record | `403` on every agent | [`web/agents.ts:165`](web/agents.ts#L165) |
 
 ## Onchain identity
@@ -76,7 +77,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 | `agent-client/adelanto.ts` | Drop-in client for any agent: signs with its Self Agent ID and pays over x402 |
 | `agent-client/mcp.ts` | The same as tools for an AI assistant (MCP): pay naira, repay, check standing |
 | `web/selfVerify.ts` | "Verify with Self" in the app: a wallet joins its person's record after it signs a link |
-| `web/myAgents.ts` | "My AI agents" in the app: a person's Self agents, each with its own limit or blocked |
+| `web/myAgents.ts` | "My AI agents" in the app: a person's Self agents, each with its own limit or blocked, and Stop all my agents |
 | `ops/systemd/` | The two services on the server |
 
 ## For AI agents (x402 + Self Agent ID)
@@ -88,7 +89,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 | Count each real person once, however many agents they send | One credit line and one record per person, keyed by Self's per-person nullifier. A second agent of the same person gets no extra money; it shares the line | Agent #261 never borrowed, yet a paid standing check on it returned the record its sibling #258 built: `good`, 2 repaid on time ([0x58c89b2f…](https://celo.blockscout.com/tx/0x58c89b2f1429610b6ef06f025fdf58580d6b2a6684db6f6e87036ed4fe89c8ed)) |
 | Let agents use it now and pay later, because a real person stands behind each one | Naira paid now, USD₮ repaid later, only to Self-verified agents; and any other seller can ask over x402 whether the person behind an agent pays on time | Loan #101 for agent #258: security paid ([0x21c646c5…](https://celo.blockscout.com/tx/0x21c646c574d8b4d06af50180eac7dee0b1d194507dd88696736ee1b0e98e9b95)), ₦500 paid to the recipient 33 s later ([0x92db1ae6…](https://celo.blockscout.com/tx/0x92db1ae6308a35b5162651eaa21fae5facafb843372c9bb2647bcd8a9f6e9d91)), repaid ([0xc89c5de0…](https://celo.blockscout.com/tx/0xc89c5de02790affcdc5211e474b8c7afb2b7d5aa5a246ccb1b1707e0f1a4fc47)), loan closed and security returned ([0x7beba133…](https://celo.blockscout.com/tx/0x7beba1335a39757ce6dceba5ad4b9bb3e25c79e67158d54bbd0f803ea2194bc5)) |
 | Serve only adults, without ever seeing an ID | Every agent request is checked for a Self proof of age 18+ and a clear sanctions screen ([`web/self.ts:21`](web/self.ts#L21), [`web/self.ts:49`](web/self.ts#L49)); ADELANTO never sees a name, document or birth date | Agent #258's paid requests passed the check ([0x3ae8fe51…](https://celo.blockscout.com/tx/0x3ae8fe51863d0d4c913bbf99d06ba24888db9adfeff8a395fad480419e4ce4a2)); agents without it were refused with `401`, listed on the [agent page](https://pay.adelanto.space/agent) |
-| Show a person every agent they own and let them stop any of them | "My AI agents" in MiniPay lists every agent the person registered with Self, with its balance and what it has open; the person gives each its own limit or blocks it, signed with their wallet | 4 Dec: the person set agent #258 to ₦500 (21:54 UTC); at 22:04 UTC #258 asked for ₦1,000 and was refused with `429 over_agent_cap` before paying anything, its USD₮ untouched |
+| Show a person every agent they own and let them stop any of them | "My AI agents" in MiniPay lists every agent the person registered with Self, with its balance and what it has open; the person gives each its own limit or blocks it, or taps **Stop all my agents** to stop every one at once, signed with their wallet | 4 Dec: the person set agent #258 to ₦500 (21:54 UTC); at 22:04 UTC #258 asked for ₦1,000 and was refused with `429 over_agent_cap` before paying anything, its USD₮ untouched |
 
 
 `GET https://pay.adelanto.space/x402` describes the service, and [`/llms.txt`](https://pay.adelanto.space/llms.txt) explains it to any agent that reads the site. Every call is signed with the agent's Self Agent ID and paid in USD₮ over x402:
@@ -108,8 +109,22 @@ How Self Agent ID decides:
 | Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening. No Self Agent ID or a failed proof gets `401`, a failed sanctions screen `403`, each with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
 | Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:168`](web/agents.ts#L168), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
 | Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:175`](web/agents.ts#L175), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
-| Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, signed with their wallet. A blocked agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |
+| Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, or stops all of them at once, signed with their wallet. A blocked or stopped agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |
 | Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:165`](web/agents.ts#L165) |
+
+### Stop all my agents
+
+One tap in "My AI agents" stops **every** AI agent a person owns, with one free signature in their wallet:
+
+> ADELANTO: stop all my AI agents.
+> None of my Self agents, now or any I register later, may borrow until I resume them. Repaying stays open.
+
+- **It covers agents the person has not made yet.** The stop is kept on the person (Self's per-person nullifier), not on a list of agents, so an agent registered with Self after the stop is refused too.
+- **It never traps a debt.** Only borrowing stops; every agent can still repay over `/x402/repay`, so its security comes back.
+- **Every agent gets the same answer**, before it can pay anything: `403 person_stopped_agents`, "The person behind Self agent #N has stopped all their AI agents from borrowing. Repaying is still open."
+- **Only the person can undo it**: "Resume my agents" needs a fresh signature from one of their linked wallets; a stop signature cannot be replayed as a resume.
+
+Code: [`web/myAgents.ts:105`](web/myAgents.ts#L105) (signed stop and resume), [`web/myAgents.ts:162`](web/myAgents.ts#L162) (kept per person), checked at [`web/agents.ts:166`](web/agents.ts#L166). Tests: [`web/myAgents.test.ts:51`](web/myAgents.test.ts#L51).
 
 **Try it in 10 seconds, no wallet needed:** an agent without a Self Agent ID is turned away before it can pay anything.
 

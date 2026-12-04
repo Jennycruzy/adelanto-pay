@@ -23,7 +23,7 @@ import { EARLIER_LOAN_BOOK, LOAN_BOOK } from "../shared/celo.ts";
 import { BOOK, loanTerms, naira } from "../shared/terms.ts";
 import { PUBLIC_URL } from "../shared/config.ts";
 import { personOfAgent, whoIsAsking, type Asker } from "./self.ts";
-import { agentLimitRefusal, agentOpen, limitOf } from "./myAgents.ts";
+import { agentLimitRefusal, agentOpen, limitOf, personStopped, stoppedRefusal } from "./myAgents.ts";
 import { charge, forgetQuote, requirementsFor, X402_NETWORK, payTo } from "./x402.ts";
 
 /** Price of a rate read: $0.001. */
@@ -56,7 +56,7 @@ export function describe() {
   return {
     name: "ADELANTO naira for agents",
     what: "Your agent pays someone in naira (cNGN on Celo) now and pays back in USD₮ later. The lender is an AI agent with a capped Altana wallet.",
-    who: "Required: only agents registered in Self Agent ID (verified human, 18+, clear of sanctions screening) are served; others get 401 (403 if the sanctions screen fails) before paying anything. All the agents of one human share one credit line. People borrowing in the app itself do not need Self; it only lowers their security.",
+    who: "Required: only agents registered in Self Agent ID (verified human, 18+, clear of sanctions screening) are served; others get 401 (403 if the sanctions screen fails) before paying anything. All the agents of one human share one credit line. The human can stop all their agents at once in the app (403 person_stopped_agents, also for agents registered later; repaying stays open), block one agent (403) or give it its own limit (429). People borrowing in the app itself do not need Self; it only lowers their security.",
     payment: { protocol: "x402 v2", network: X402_NETWORK, asset: "USD₮ 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", payTo: safePayTo(), facilitator: "https://api.x402.celo.org" },
     terms: {
       fee: `${Number(BOOK.feeBps) / 100}% of the naira, added to what is owed`,
@@ -163,7 +163,7 @@ async function advance(db: Db, who: Extract<Asker, { ok: true }>, input: any, pa
   const credit = creditForLoan(db, { id: 0, borrower: who.agent, person_ref: who.personRef }, now);
   const agentId = who.agentId;
   if (credit.frozen) return refuse(db, path, { status: 403, code: "person_frozen", reason: "A loan by this person (on one of their agents or wallets) is past its due date and grace period. New advances wait until it is repaid." }, agentId);
-  const own = agentLimitRefusal(limitOf(db, agentId), agentOpen(db, who.agent), principal, agentId);
+  const own = personStopped(db, who.personRef) ? stoppedRefusal(agentId) : agentLimitRefusal(limitOf(db, agentId), agentOpen(db, who.agent), principal, agentId);
   if (own) return refuse(db, path, own, agentId, { asked: principal.toString() });
   if (credit.open + principal > credit.limit) {
     return refuse(db, path, { status: 429, code: "over_person_line", reason: `This person's line is ${naira(credit.limit)} across all their agents and wallets; ${naira(credit.open)} is already open.` }, agentId, { open: credit.open.toString(), limit: credit.limit.toString(), asked: principal.toString() });

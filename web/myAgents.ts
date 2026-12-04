@@ -4,10 +4,10 @@
 // only if the agent belongs to the same person (Self's per-person nullifier).
 //
 //   GET  /api/agents?address=W
-//   POST /api/agents/limit {address, agentId, cap, blocked, at, signature}
+//   POST /api/agents/limit {address, agentId, cap, blocked, at, signature}; /api/agents/stop {address, stopped, at, signature}
 //
 // The x402 endpoints (agents.ts) obey these: a blocked agent gets 403, an agent
-// over its own cap gets 429, on top of the person's shared line.
+// over its own cap gets 429, on top of the person's shared line. Stop all (below) refuses every agent of the person.
 import { getAgentsForHuman } from "@selfxyz/agent-sdk";
 import { createPublicClient, erc20Abi, getAddress, http, isAddress, verifyMessage, type Address, type Hex } from "viem";
 import { celo } from "viem/chains";
@@ -84,7 +84,7 @@ export async function myAgents(db: Db, address: string) {
   const w = getAddress(address);
   ensureAgentLimits(db);
   const human = db.prepare("SELECT person_ref FROM people WHERE wallet = ? AND kind = 'human'").get(w.toLowerCase()) as { person_ref: string } | undefined;
-  if (!human) return { address: w, linked: false, agents: [] };
+  if (!human) return { address: w, linked: false, stopped: false, agents: [] };
   const fromSelf = (await selfAgentsOf(w)).agents
     .filter((a: any) => a.isOwner && a.isVerified)
     .map((a: any) => ({ agentId: Number(a.agentId), address: getAddress(a.agentAddress) as string }));
@@ -98,7 +98,26 @@ export async function myAgents(db: Db, address: string) {
     const loans = db.prepare("SELECT COUNT(*) n FROM loans WHERE borrower = ?").get(addr.toLowerCase()) as { n: number };
     return { agentId, address: addr, usdt: usdt.get(agentId)?.toString() ?? null, open: agentOpen(db, addr).toString(), loans: Number(loans.n), cap: l?.cap == null ? null : Number(l.cap / NAIRA), blocked: !!l?.blocked };
   });
-  return { address: w, linked: true, agents };
+  return { address: w, linked: true, stopped: personStopped(db, human.person_ref), agents };
+}
+
+/** Stop all of the person's agents at once, or resume them; signed by one of the person's linked wallets. */
+export async function setStopAll(db: Db, body: { address?: string; stopped?: boolean; at?: number; signature?: string }, now = Math.floor(Date.now() / 1000)) {
+  if (!body.address || !isAddress(body.address, { strict: false })) throw bad("address");
+  const w = getAddress(body.address);
+  const stopped = body.stopped === true;
+  const at = Number(body.at);
+  if (!at || Math.abs(now - at) > SIGN_WINDOW) throw bad("message expired: sign again");
+  const ok = await verifyMessage({ address: w, message: stopMessage(w, stopped, at), signature: body.signature as Hex }).catch(() => false);
+  if (!ok) throw bad("signature does not match the wallet", 401);
+  const person = linkedPerson(db, w).toLowerCase();
+  ensurePersonStops(db);
+  db.prepare(
+    `INSERT INTO person_stops (person_ref, stopped, set_by, set_at, signature) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT (person_ref) DO UPDATE SET stopped = excluded.stopped, set_by = excluded.set_by, set_at = excluded.set_at, signature = excluded.signature`,
+  ).run(person, stopped ? 1 : 0, w.toLowerCase(), at, String(body.signature));
+  logAction(db, { kind: stopped ? "agents_stopped" : "agents_resumed", ok: true, detail: { by: w } });
+  return myAgents(db, w);
 }
 
 export async function setLimit(db: Db, body: { address?: string; agentId?: number; cap?: number | null; blocked?: boolean; at?: number; signature?: string }, now = Math.floor(Date.now() / 1000)) {
@@ -125,3 +144,29 @@ export async function setLimit(db: Db, body: { address?: string; agentId?: numbe
   logAction(db, { kind: "agent_limit", ok: true, detail: { agentId, cap, blocked } });
   return myAgents(db, w);
 }
+
+// Stop all: kept on the person (Self nullifier), not on a list of agents, so it also covers agents the
+// person registers later. Every agent then gets 403 from /x402/advance; repaying stays open.
+export function ensurePersonStops(db: Db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS person_stops (
+    person_ref TEXT PRIMARY KEY, stopped INTEGER NOT NULL, set_by TEXT NOT NULL, set_at INTEGER NOT NULL, signature TEXT NOT NULL
+  )`);
+}
+
+export const stopMessage = (wallet: Address, stopped: boolean, at: number) =>
+  (stopped
+    ? "ADELANTO: stop all my AI agents.\nNone of my Self agents, now or any I register later, may borrow until I resume them. Repaying stays open."
+    : "ADELANTO: resume my AI agents.\nMy Self agents may borrow again, each within its own limit and my credit line.") + `\nWallet: ${wallet}\nTime: ${at}`;
+
+/** Whether the person has stopped all their agents. */
+export function personStopped(db: Db, personRef: string): boolean {
+  ensurePersonStops(db);
+  const r = db.prepare("SELECT stopped FROM person_stops WHERE person_ref = ?").get(personRef.toLowerCase()) as { stopped: number } | undefined;
+  return !!r?.stopped;
+}
+
+export const stoppedRefusal = (agentId: bigint | number) => ({
+  status: 403,
+  code: "person_stopped_agents",
+  reason: `The person behind Self agent #${agentId} has stopped all their AI agents from borrowing. Repaying is still open.`,
+});

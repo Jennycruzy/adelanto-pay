@@ -17,7 +17,7 @@ import { proofPage } from "./proof.ts";
 import { facts, watchFacts } from "./facts.ts";
 import { handleAgents } from "./agents.ts";
 import { creditView, link, selfStatus } from "./selfVerify.ts";
-import { myAgents, setLimit } from "./myAgents.ts";
+import { myAgents, setLimit, setStopAll } from "./myAgents.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_ID = 10212;
@@ -177,6 +177,20 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       throw new HttpError(400, "bad json");
     }
     return send(res, 200, await setLimit(db, body));
+  }
+  if (url.pathname === "/api/agents/stop" && req.method === "POST") {
+    let raw = "";
+    for await (const c of req) {
+      raw += c;
+      if (raw.length > 4_096) throw new HttpError(413, "body too large");
+    }
+    let body: any;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new HttpError(400, "bad json");
+    }
+    return send(res, 200, await setStopAll(db, body));
   }
   if (url.pathname === "/api/self/link" && req.method === "POST") {
     let raw = "";
