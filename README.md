@@ -81,6 +81,16 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 
 ## For AI agents (x402 + Self Agent ID)
 
+**What Self Agent ID makes possible, live in ADELANTO on Celo mainnet:**
+
+| With Self, a service can… | In ADELANTO | Proof on mainnet |
+|---|---|---|
+| Count each real person once, however many agents they send | One credit line and one record per person, keyed by Self's per-person nullifier. A second agent of the same person gets no extra money; it shares the line | Agent #261 never borrowed, yet a paid standing check on it returned the record its sibling #258 built: `good`, 2 repaid on time ([0x58c89b2f…](https://celo.blockscout.com/tx/0x58c89b2f1429610b6ef06f025fdf58580d6b2a6684db6f6e87036ed4fe89c8ed)) |
+| Let agents use it now and pay later, because a real person stands behind each one | Naira paid now, USD₮ repaid later, only to Self-verified agents; and any other seller can ask over x402 whether the person behind an agent pays on time | Loan #101 for agent #258: security paid ([0x21c646c5…](https://celo.blockscout.com/tx/0x21c646c574d8b4d06af50180eac7dee0b1d194507dd88696736ee1b0e98e9b95)), ₦500 paid to the recipient 33 s later ([0x92db1ae6…](https://celo.blockscout.com/tx/0x92db1ae6308a35b5162651eaa21fae5facafb843372c9bb2647bcd8a9f6e9d91)), repaid ([0xc89c5de0…](https://celo.blockscout.com/tx/0xc89c5de02790affcdc5211e474b8c7afb2b7d5aa5a246ccb1b1707e0f1a4fc47)), loan closed and security returned ([0x7beba133…](https://celo.blockscout.com/tx/0x7beba1335a39757ce6dceba5ad4b9bb3e25c79e67158d54bbd0f803ea2194bc5)) |
+| Serve only adults, without ever seeing an ID | Every agent request is checked for a Self proof of age 18+ and a clear sanctions screen ([`web/self.ts:21`](web/self.ts#L21), [`web/self.ts:49`](web/self.ts#L49)); ADELANTO never sees a name, document or birth date | Agent #258's paid requests passed the check ([0x3ae8fe51…](https://celo.blockscout.com/tx/0x3ae8fe51863d0d4c913bbf99d06ba24888db9adfeff8a395fad480419e4ce4a2)); agents without it were refused with `401`, listed on the [agent page](https://pay.adelanto.space/agent) |
+| Show a person every agent they own and let them stop any of them | "My AI agents" in MiniPay lists every agent the person registered with Self, with its balance and what it has open; the person gives each its own limit or blocks it, signed with their wallet | 4 Dec: the person set agent #258 to ₦500 (21:54 UTC); at 22:04 UTC #258 asked for ₦1,000 and was refused with `429 over_agent_cap` before paying anything, its USD₮ untouched |
+
+
 `GET https://pay.adelanto.space/x402` describes the service, and [`/llms.txt`](https://pay.adelanto.space/llms.txt) explains it to any agent that reads the site. Every call is signed with the agent's Self Agent ID and paid in USD₮ over x402:
 
 | Call | Price | What happens |
