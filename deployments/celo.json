@@ -1,21 +1,5 @@
 {
   "chainId": 42220,
-  "LoanBook": {
-    "address": "0xBA4A810B355186720Df9e26b284849050B50dEc2",
-    "deployTx": "0xdd5cea056401ca225638ae5948700732e1634588a1911bacd72d6754399ab5c8",
-    "block": 84345560,
-    "source": "contracts/src/LoanBook.sol (Sourcify exact match)",
-    "pool": "0xc6972969D87914DB0a2B5533b9f948dC5a139518",
-    "settings": {
-      "feeBps": 150,
-      "securityBps": 12500,
-      "settleBelowBps": 11000,
-      "minLoan": "500 cNGN",
-      "maxLoan": "3000 cNGN",
-      "dailyCap": "10000 cNGN",
-      "maxTerm": "30 days"
-    }
-  },
   "setup": {
     "loanBookCngnAllowance": {
       "amount": "50000 cNGN",
@@ -74,5 +58,55 @@
         }
       ]
     }
+  },
+  "EarlierLoanBook": {
+    "address": "0xBA4A810B355186720Df9e26b284849050B50dEc2",
+    "deployTx": "0xdd5cea056401ca225638ae5948700732e1634588a1911bacd72d6754399ab5c8",
+    "block": 84345560,
+    "source": "contracts/src/LoanBook.sol (Sourcify exact match)",
+    "pool": "0xc6972969D87914DB0a2B5533b9f948dC5a139518",
+    "settings": {
+      "feeBps": 150,
+      "securityBps": 12500,
+      "settleBelowBps": 11000,
+      "minLoan": "500 cNGN",
+      "maxLoan": "3000 cNGN",
+      "dailyCap": "10000 cNGN",
+      "maxTerm": "30 days"
+    },
+    "note": "loans #1-#100; read for history, no new loans"
+  },
+  "LoanBook": {
+    "address": "0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5",
+    "deployTx": "0xbe3fe3607dfe1a2f6f93bb2abc7361d9e1e5a564ca30a489e6d4a022c3c24e82",
+    "block": 84494161,
+    "source": "contracts/src/LoanBook.sol (Sourcify exact match)",
+    "pool": "0xc6972969D87914DB0a2B5533b9f948dC5a139518",
+    "firstLoanId": 101,
+    "settings": {
+      "feeBps": 150,
+      "securityBps": 12500,
+      "settleBelowBps": 11000,
+      "minLoan": "500 cNGN",
+      "maxLoan": "3000 cNGN",
+      "dailyCap": "10000 cNGN",
+      "maxTerm": "30 days"
+    },
+    "setup": {
+      "cngnAllowance": {
+        "amount": "50000 cNGN",
+        "tx": "0xc824539daafdb119466bab065fa65a1faf2d4c9da6d349309336fff4e2d67b5c"
+      },
+      "usdtAllowance": {
+        "amount": "5 USDT, for security agents pay over x402",
+        "tx": "0xa208896ca5e6a5554a7d34d868d8d6cb33cc29d69a2e58be81ecde7b1087d70d"
+      },
+      "agentKeyGrant": {
+        "tx": "0xcf2983559d456e9a31f0e96f58d9d81feade119ed22c2fcd14f8ca75d3336fb8",
+        "expires": "2026-12-18T14:36:42Z",
+        "permissions": "agent/src/grant.ts"
+      }
+    },
+    "securityNote": "securityBps is the most a loan asks (125%); a Self-verified person with a good record leaves less, and the settle threshold scales with each loan's level"
   }
 }
