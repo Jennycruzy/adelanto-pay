@@ -16,6 +16,10 @@
     "shared",
     "agent",
     "web/server.ts",
-    "web/proof.ts"
+    "web/proof.ts",
+    "web/agents.ts",
+    "web/self.ts",
+    "web/x402.ts",
+    "agent-client"
   ]
 }

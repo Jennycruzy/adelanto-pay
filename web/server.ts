@@ -15,6 +15,7 @@ import { BOOK, loanTerms } from "../shared/terms.ts";
 import { PORT, PUBLIC_RPC, PUBLIC_URL } from "../shared/config.ts";
 import { proofPage } from "./proof.ts";
 import { facts, watchFacts } from "./facts.ts";
+import { handleAgents } from "./agents.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_ID = 10212;
@@ -150,6 +151,13 @@ async function serveStatic(path: string, res: ServerResponse) {
 
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const url = new URL(req.url ?? "/", PUBLIC_URL);
+  if (url.pathname === "/x402" || url.pathname.startsWith("/x402/")) {
+    const r = await handleAgents(db, req, res, url);
+    if (r) {
+      res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store", ...(r.headers ?? {}) });
+      return res.end(JSON.stringify(r.body, big));
+    }
+  }
   if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method" });
   switch (url.pathname) {
     case "/api/status":
@@ -175,6 +183,7 @@ watchFacts(db);
 createServer((req, res) => {
   handle(req, res).catch((e) => {
     if (e instanceof HttpError) return send(res, e.status, { error: e.message });
+    if (typeof e?.status === "number") return send(res, e.status, { error: e.message });
     console.error(req.url, e);
     send(res, 500, { error: "server error" });
   });
