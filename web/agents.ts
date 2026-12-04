@@ -50,7 +50,7 @@ export function describe() {
   return {
     name: "ADELANTO naira for agents",
     what: "Your agent pays someone in naira (cNGN on Celo) now and pays back in USD₮ later. The lender is an AI agent with a capped Altana wallet.",
-    who: "Agents registered in Self Agent ID. All the agents of one human share one credit line.",
+    who: "Required: only agents registered in Self Agent ID (verified human, 18+, clear of sanctions screening) are served; others get 401 before paying anything. All the agents of one human share one credit line. People borrowing in the app itself do not need Self; it only lowers their security.",
     payment: { protocol: "x402 v2", network: X402_NETWORK, asset: "USD₮ 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", payTo: safePayTo(), facilitator: "https://api.x402.celo.org" },
     terms: {
       fee: `${Number(BOOK.feeBps) / 100}% of the naira, added to what is owed`,

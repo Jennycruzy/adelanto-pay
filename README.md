@@ -17,6 +17,15 @@ Built on Celo mainnet:
 
 **For AI agents:** an agent that pays someone in naira for its human gets the naira now and pays back in USD₮ later, over x402. Only agents with a Self Agent ID are served, and the security they leave falls as their human repays on time. See [For AI agents](#for-ai-agents-x402--self-agent-id).
 
+## Who needs Self
+
+| Who | Self Agent ID | What changes |
+|---|---|---|
+| **A person in the app** (MiniPay or MetaMask) | **Optional.** Anyone can borrow without it | Without Self: 125% security, ₦2,000 open at once. After one passport scan in the Self app and one free signature in their wallet ("Verify with Self" in the app): 50% security and ₦5,000, then 10 points less security and ₦5,000 more line for each loan repaid on time, up to ₦50,000 |
+| **An AI agent over x402** | **Required.** An agent without a verified Self Agent ID is refused with `401` before anything is paid | Its human's record sets its security and line; all agents and linked wallets of one human share that one line, and one late loan freezes them all |
+
+People are never turned away for skipping Self: they simply leave more security, so the lender is covered either way. Agents are, because an agent with no real person behind it could borrow and disappear; Self is how the lending agent knows whose record an agent's loan belongs to. Linking is privacy-preserving: ADELANTO stores only a one-way hash of Self's per-person nullifier, never a name, document or date of birth.
+
 ## Onchain identity
 
 | | |
