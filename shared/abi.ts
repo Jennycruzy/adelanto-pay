@@ -183,6 +183,11 @@ export const loanBookAbi = [
         "name": "rate",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "reqBps",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "outputs": [],
@@ -287,6 +292,11 @@ export const loanBookAbi = [
             "internalType": "uint32"
           },
           {
+            "name": "securityBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          },
+          {
             "name": "status",
             "type": "uint8",
             "internalType": "enum LoanBook.Status"
@@ -389,6 +399,55 @@ export const loanBookAbi = [
   },
   {
     "type": "function",
+    "name": "openLoanFor",
+    "inputs": [
+      {
+        "name": "borrower",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "recipient",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "principal",
+        "type": "uint96",
+        "internalType": "uint96"
+      },
+      {
+        "name": "security",
+        "type": "uint96",
+        "internalType": "uint96"
+      },
+      {
+        "name": "floorRate",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "term",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "person",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "outstanding",
     "inputs": [
       {
@@ -418,6 +477,34 @@ export const loanBookAbi = [
       }
     ],
     "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "recordRepayment",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "usdtAmount",
+        "type": "uint96",
+        "internalType": "uint96"
+      },
+      {
+        "name": "rate",
+        "type": "uint64",
+        "internalType": "uint64"
+      },
+      {
+        "name": "ref",
+        "type": "bytes32",
+        "internalType": "bytes32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
   },
   {
     "type": "function",
@@ -481,6 +568,11 @@ export const loanBookAbi = [
         "name": "rate",
         "type": "uint64",
         "internalType": "uint64"
+      },
+      {
+        "name": "bps",
+        "type": "uint16",
+        "internalType": "uint16"
       }
     ],
     "outputs": [
@@ -684,6 +776,12 @@ export const loanBookAbi = [
         "type": "uint256",
         "indexed": false,
         "internalType": "uint256"
+      },
+      {
+        "name": "securityBps",
+        "type": "uint256",
+        "indexed": false,
+        "internalType": "uint256"
       }
     ],
     "anonymous": false
@@ -801,6 +899,31 @@ export const loanBookAbi = [
   },
   {
     "type": "event",
+    "name": "OpenedFor",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "borrower",
+        "type": "address",
+        "indexed": true,
+        "internalType": "address"
+      },
+      {
+        "name": "person",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
     "name": "Repaid",
     "inputs": [
       {
@@ -843,6 +966,25 @@ export const loanBookAbi = [
     "anonymous": false
   },
   {
+    "type": "event",
+    "name": "RepaymentRecorded",
+    "inputs": [
+      {
+        "name": "id",
+        "type": "uint256",
+        "indexed": true,
+        "internalType": "uint256"
+      },
+      {
+        "name": "ref",
+        "type": "bytes32",
+        "indexed": true,
+        "internalType": "bytes32"
+      }
+    ],
+    "anonymous": false
+  },
+  {
     "type": "error",
     "name": "BadAmount",
     "inputs": []
@@ -850,6 +992,11 @@ export const loanBookAbi = [
   {
     "type": "error",
     "name": "BadRecipient",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "BadSecurityBps",
     "inputs": []
   },
   {

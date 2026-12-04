@@ -42,6 +42,16 @@ export function openDb(path = process.env.DB_PATH ?? "data/adelanto.sqlite"): Db
     );
     CREATE TABLE IF NOT EXISTS rates (at INTEGER NOT NULL, venue TEXT NOT NULL, rate TEXT NOT NULL, textile TEXT, uniswap TEXT);
   `);
+  // Credit by person: the Self person reference a loan was opened for, and the security level it was paid at.
+  const cols = new Set((db.prepare("PRAGMA table_info(loans)").all() as { name: string }[]).map((c) => c.name));
+  if (!cols.has("person_ref")) db.exec("ALTER TABLE loans ADD COLUMN person_ref TEXT");
+  if (!cols.has("security_bps")) db.exec("ALTER TABLE loans ADD COLUMN security_bps INTEGER");
+  db.exec("CREATE INDEX IF NOT EXISTS loans_person ON loans (person_ref)");
+  // Wallets and agents checked against the Self registry: which person (one-way reference) each belongs to.
+  db.exec(`CREATE TABLE IF NOT EXISTS people (
+    wallet TEXT PRIMARY KEY, person_ref TEXT NOT NULL, agent_id INTEGER NOT NULL, kind TEXT NOT NULL, checked_at INTEGER NOT NULL
+  )`);
+  db.exec("CREATE INDEX IF NOT EXISTS people_person ON people (person_ref)");
   return db;
 }
 
@@ -69,4 +79,5 @@ export type LoanRow = {
   floor_rate: string; term: number; status: string; repaid: string; requested_at: number; requested_tx: string;
   paid_at: number | null; paid_tx: string | null; paid_rate: string | null; due_at: number | null;
   ended_at: number | null; ended_tx: string | null; reason: string | null;
+  person_ref?: string | null; security_bps?: number | null;
 };

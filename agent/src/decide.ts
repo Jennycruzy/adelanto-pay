@@ -20,10 +20,14 @@ export type Context = {
   dailyCap: bigint;
   borrowerOpen: bigint; // principal of the borrower's other requested or active loans
   personLimit: bigint;
+  /** Security this borrower must leave, in basis points of the debt (125% unless their Self record says less). */
+  bps?: bigint;
+  /** A late loan by this person on any wallet or agent. */
+  frozen?: boolean;
 };
 
 export type Decision =
-  | { act: "disburse"; rate: bigint }
+  | { act: "disburse"; rate: bigint; bps: bigint }
   | { act: "reject"; reason: string }
   | { act: "wait"; reason: string };
 
@@ -33,16 +37,18 @@ export function decide(loan: Pick<LoanRow, "principal" | "fee" | "security" | "f
   const debt = principal + BigInt(loan.fee);
   const age = c.now - loan.requested_at;
 
+  const bps = c.bps ?? BOOK.securityBps;
   if (age > REQUEST_TTL - SEND_MARGIN) return { act: "reject", reason: "request expired" };
+  if (c.frozen) return { act: "reject", reason: "person frozen" };
   if (c.borrowerOpen + principal > c.personLimit) return { act: "reject", reason: "over person limit" };
   if (c.paidToday + principal > c.dailyCap) return { act: "reject", reason: "over daily cap" };
   if (c.poolAllowance < principal) return { act: "reject", reason: "pool low" };
   if (!c.rate) return { act: "wait", reason: "no rate yet" };
   if (!poolCanFund(principal, c)) return { act: "reject", reason: "pool low" };
   if (c.rate < BigInt(loan.floor_rate)) return { act: "reject", reason: "rate below floor" };
-  if (!securityCovers(BigInt(loan.security), debt, c.rate)) return { act: "reject", reason: "security short" };
+  if (!securityCovers(BigInt(loan.security), debt, c.rate, bps)) return { act: "reject", reason: "security short" };
   if (principal < BOOK.minLoan || principal > BOOK.maxLoan) return { act: "reject", reason: "amount out of range" };
-  return { act: "disburse", rate: c.rate };
+  return { act: "disburse", rate: c.rate, bps };
 }
 
 /** The pool can pay from naira on hand, or from dollars it converts (1% spare for the conversion). */
@@ -84,12 +90,15 @@ export function explain(
     checks.push({ key: "rate", ok: true, text: `Naira rate: ${venues}. Using ${r.venue === "uniswap" ? "Uniswap" : "Textile FX"}: ${perDollar(c.rate)}` });
     checks.push({ key: "floor", ok: c.rate >= floor, text: c.rate >= floor ? `Rate is above your floor of ${perDollar(floor)}` : `Rate is below your floor of ${perDollar(floor)}` });
     const worth = (security * c.rate) / RATE_SCALE;
-    const needed = (debt * BOOK.securityBps) / BPS;
-    checks.push({ key: "security", ok: securityCovers(security, debt, c.rate), text: `Your security ${dollars(security)} is worth ${n(worth)}; the loan needs ${n(needed)} (125% of ${n(debt)})` });
+    const bps = c.bps ?? BOOK.securityBps;
+    const needed = (debt * bps) / BPS;
+    const why = bps < BOOK.securityBps ? ", set by your Self record" : "";
+    checks.push({ key: "security", ok: securityCovers(security, debt, c.rate, bps), text: `Your security ${dollars(security)} is worth ${n(worth)}; the loan needs ${n(needed)} (${Number(bps) / 100}% of ${n(debt)}${why})` });
   } else {
     checks.push({ key: "rate", ok: false, text: `No naira rate yet (${venues})` });
   }
 
+  if (c.frozen) checks.push({ key: "frozen", ok: false, text: "A loan of yours is past its due date and grace period, so new loans wait until it is repaid" });
   const personAfter = c.borrowerOpen + principal;
   checks.push({ key: "person", ok: personAfter <= c.personLimit, text: `Your open loans ${n(c.borrowerOpen)} + this ${n(principal)} = ${n(personAfter)}; your limit is ${n(c.personLimit)}` });
 

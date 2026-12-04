@@ -34,27 +34,27 @@ export type Terms = {
   termDays: number;
 };
 
-export function loanTerms(principal: bigint, rate: bigint, termDays: number): Terms {
+export function loanTerms(principal: bigint, rate: bigint, termDays: number, bps: bigint = BOOK.securityBps): Terms {
   if (principal < BOOK.minLoan || principal > BOOK.maxLoan) throw new Error("amount outside ₦500–₦3,000");
   if (!Number.isInteger(termDays) || termDays < 1 || termDays > BOOK.maxTermDays) throw new Error("term must be 1–30 days");
   if (rate <= 0n) throw new Error("no rate");
   const fee = (principal * BOOK.feeBps) / BPS;
   const debt = principal + fee;
-  const minimum = minSecurity(debt, rate);
+  const minimum = minSecurity(debt, rate, bps);
   const security = ceilDiv(minimum * (BPS + SECURITY_HEADROOM_BPS), BPS);
   const floorRate = (rate * FLOOR_BPS) / BPS;
   const autoRepayMax = ceilDiv(debt * RATE_SCALE, floorRate);
   return { principal, fee, debt, security, floorRate, autoRepayMax, approve: security + autoRepayMax, rate, termDays };
 }
 
-/** The least USDT the contract accepts as security for `debt` at `rate`. */
-export function minSecurity(debt: bigint, rate: bigint): bigint {
-  return ceilDiv(debt * RATE_SCALE * BOOK.securityBps, rate * BPS);
+/** The least USDT the contract accepts as security for `debt` at `rate`, at `bps` (125% for someone new). */
+export function minSecurity(debt: bigint, rate: bigint, bps: bigint = BOOK.securityBps): bigint {
+  return ceilDiv(debt * RATE_SCALE * bps, rate * BPS);
 }
 
-/** Same test as LoanBook.disburse: does `security` cover `debt` at `rate`? */
-export function securityCovers(security: bigint, debt: bigint, rate: bigint): boolean {
-  return security * rate * BPS >= debt * RATE_SCALE * BOOK.securityBps;
+/** Same test as LoanBook.disburse: does `security` cover `debt` at `rate`, at `bps`? */
+export function securityCovers(security: bigint, debt: bigint, rate: bigint, bps: bigint = BOOK.securityBps): boolean {
+  return security * rate * BPS >= debt * RATE_SCALE * bps;
 }
 
 export const naira = (v: bigint) => `₦${(Number(v) / 1e6).toLocaleString("en-NG", { maximumFractionDigits: 2 })}`;

@@ -9,7 +9,8 @@ import { chainClient } from "./chain.ts";
 import { logAction, openDb, setMeta, type LoanRow } from "./db.ts";
 import { syncOnce } from "./indexer.ts";
 import { currentRate } from "./rate.ts";
-import { decide, PERSON_LIMIT } from "./decide.ts";
+import { decide } from "./decide.ts";
+import { creditForLoan } from "./credit.ts";
 import { answer } from "./answer.ts";
 import { plan, toDollars } from "./treasury.ts";
 import { collectInflows, syncInflows } from "./collect.ts";
@@ -94,9 +95,8 @@ async function tick() {
   for (const loan of open) {
     if (busy.has(loan.id) || stopping) continue;
     if (Date.now() - (recent.get(loan.id) ?? 0) < RECENT_MS) continue;
-    const borrowerOpen = BigInt(
-      (db.prepare("SELECT COALESCE(SUM(CAST(principal AS INTEGER)), 0) s FROM loans WHERE borrower = ? AND id != ? AND status IN ('requested', 'active')").get(loan.borrower, loan.id) as { s: number | bigint }).s,
-    );
+    // One line per person: all their wallets and Self agents share it (credit.ts).
+    const credit = creditForLoan(db, loan, chainNow);
     const ctx = {
       now: chainNow,
       rate: rate?.rate,
@@ -105,8 +105,10 @@ async function tick() {
       poolAllowance: poolAllowance - committed,
       paidToday: paidToday + committed,
       dailyCap,
-      borrowerOpen,
-      personLimit: PERSON_LIMIT,
+      borrowerOpen: credit.open,
+      personLimit: credit.limit,
+      bps: credit.bps,
+      frozen: credit.frozen,
     };
     const d = decide(loan, ctx);
     if (d.act === "wait") continue;

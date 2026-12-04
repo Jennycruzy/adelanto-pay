@@ -42,7 +42,7 @@ export async function answer(db: Db, loan: LoanRow, ctx: Context, rate: RateInfo
 
   const data =
     d.act === "disburse"
-      ? encodeFunctionData({ abi: loanBookAbi, functionName: "disburse", args: [BigInt(loan.id), d.rate] })
+      ? encodeFunctionData({ abi: loanBookAbi, functionName: "disburse", args: [BigInt(loan.id), d.rate, Number(d.bps)] })
       : encodeFunctionData({ abi: loanBookAbi, functionName: "reject", args: [BigInt(loan.id), stringToHex(d.reason, { size: 32 })] });
 
   let r: SendResult;

@@ -26,7 +26,10 @@ export function applyEvent(db: Db, e: { name: string; args: any; tx: string; at:
       ).run(id, a.borrower.toLowerCase(), a.recipient.toLowerCase(), String(a.principal), String(a.fee), String(a.security), String(a.floorRate), Number(a.term), e.at, e.tx);
       break;
     case "LoanPaid":
-      db.prepare("UPDATE loans SET status = 'active', paid_at = ?, paid_tx = ?, paid_rate = ?, due_at = ? WHERE id = ?").run(e.at, e.tx, String(a.rate), Number(a.dueAt), id);
+      db.prepare("UPDATE loans SET status = 'active', paid_at = ?, paid_tx = ?, paid_rate = ?, due_at = ?, security_bps = ? WHERE id = ?").run(e.at, e.tx, String(a.rate), Number(a.dueAt), a.securityBps !== undefined ? Number(a.securityBps) : null, id);
+      break;
+    case "OpenedFor":
+      db.prepare("UPDATE loans SET person_ref = ? WHERE id = ?").run(String(a.person).toLowerCase(), id);
       break;
     case "LoanRejected":
       db.prepare("UPDATE loans SET status = 'rejected', ended_at = ?, ended_tx = ?, reason = ? WHERE id = ?").run(e.at, e.tx, reasonText(a.reason), id);

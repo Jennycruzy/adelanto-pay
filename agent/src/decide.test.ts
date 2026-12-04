@@ -9,7 +9,21 @@ const loan = { principal: String(t.principal), fee: String(t.fee), security: Str
 const ctx: Context = { now: 1_010, rate: RATE, poolCngn: 13_000_000_000n, poolAllowance: 50_000_000_000n, paidToday: 0n, dailyCap: 10_000_000_000n, borrowerOpen: 0n, personLimit: PERSON_LIMIT };
 
 test("a good request is paid at the current rate", () => {
-  assert.deepEqual(decide(loan, ctx), { act: "disburse", rate: RATE });
+  assert.deepEqual(decide(loan, ctx), { act: "disburse", rate: RATE, bps: 12_500n });
+});
+
+test("a verified person's lower security is enough, and is paid at their level", () => {
+  const half = loanTerms(1_000_000_000n, RATE, 30, 5_000n);
+  const l = { ...loan, security: String(half.security) };
+  assert.deepEqual(decide(l, ctx), { act: "reject", reason: "security short" }, "125% for someone not verified");
+  assert.deepEqual(decide(l, { ...ctx, bps: 5_000n }), { act: "disburse", rate: RATE, bps: 5_000n });
+  const sec = explain(l, { ...ctx, bps: 5_000n }).find((c) => c.key === "security")!;
+  assert.ok(sec.ok && sec.text.includes("50% of") && sec.text.includes("Self record"), sec.text);
+});
+
+test("a frozen person is refused, whatever else is fine", () => {
+  assert.deepEqual(decide(loan, { ...ctx, frozen: true }), { act: "reject", reason: "person frozen" });
+  assert.ok(explain(loan, { ...ctx, frozen: true }).some((c) => c.key === "frozen" && !c.ok));
 });
 
 test("each rule refuses with its own reason", () => {
