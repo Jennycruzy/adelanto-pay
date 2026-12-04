@@ -87,8 +87,8 @@ export async function handleAgents(db: Db, req: IncomingMessage, res: ServerResp
   const signedUrl = `${PUBLIC_URL}${req.url ?? path}`;
   const who = await whoIsAsking(req.headers, req.method!, signedUrl, body);
   if (!who.ok) return refuse(db, path, who);
+  // The agent joins its person's record. Its owner's wallet joins only when that wallet signs a link in the app (selfVerify.ts).
   rememberPerson(db, who.agent, who.personRef, who.agentId, "agent");
-  rememberPerson(db, who.human, who.personRef, who.agentId, "human");
   const pay = (req.headers["payment-signature"] ?? req.headers["x-payment"]) as string | undefined;
 
   if (path === "/x402/rate") return rate(db, who, pay, signedUrl);

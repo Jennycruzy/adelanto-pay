@@ -22,8 +22,10 @@ type Loan = {
 type Check = { key: string; ok: boolean; text: string };
 type AgentAction = { id: number; at: number; kind: string; ok: boolean; tx: string | null; reason: string | null; detail: { checks?: Check[]; decision?: string } | null };
 type AgentView = { loan: Loan | null; actions: AgentAction[]; agent: { id: number; key: string; lastTick: number } };
-type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; borrowed: Loan[]; received: Loan[]; rated: number[] };
-type Terms = { principal: string; fee: string; debt: string; security: string; floorRate: string; autoRepayMax: string; approve: string; rate: string; termDays: number; venue: string };
+type Credit = { verified: boolean; securityPercent: number; line: string; open: string; available: string; repaidOnTime: number; frozen: boolean };
+type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; credit?: Credit; borrowed: Loan[]; received: Loan[]; rated: number[] };
+type SelfStatus = { linked: boolean; agentId: number | null; credit: Credit; registration: { state: string; deepLink: string; scanUrl: string; expiresAt: string; error?: string } | null };
+type Terms = { principal: string; fee: string; debt: string; security: string; floorRate: string; autoRepayMax: string; approve: string; rate: string; termDays: number; venue: string; securityPercent?: number };
 
 const EXPLORER = "https://celo.blockscout.com";
 const eth = (window as any).ethereum;
@@ -266,6 +268,83 @@ async function refresh() {
   [cfg, me] = await Promise.all([api<Status>("/api/status"), api<Me>(`/api/me?address=${account}`)]);
   for (const id of me.rated ?? []) rated.add(id);
   renderMe();
+  renderSelf();
+}
+
+// ---------------------------------------------------------------- Verify with Self
+
+function renderSelf() {
+  const c = me?.credit;
+  if (!c) return;
+  $("self-card").classList.remove("hidden");
+  const line = naira(BigInt(c.line));
+  if (c.verified) {
+    $("self-title").textContent = "Verified with Self";
+    $("self-badge").textContent = "✓";
+    $("self-text").textContent = c.frozen
+      ? "A loan of yours is past its due date. New loans wait until it is repaid."
+      : `Your security is ${c.securityPercent}% and your limit is ${line}, shared with your AI agents. Each loan repaid on time lowers the security by 10 points and adds ₦5,000 to the limit.`;
+    $("self-btn").classList.add("hidden");
+    $("self-open").classList.add("hidden");
+    $("self-qr").classList.add("hidden");
+    say("self-status", "");
+  } else {
+    $("self-title").textContent = "Verify with Self";
+    $("self-badge").textContent = "";
+    $("self-text").textContent = `Prove you are a real adult once, with your passport or ID in the Self app: your security drops from 125% to 50% and your limit goes from ${line} to ₦5,000, shared with any AI agents you register. We never see or keep your document details.`;
+    $("self-btn").classList.remove("hidden");
+  }
+}
+
+let selfPoll: number | undefined;
+async function verifySelf() {
+  if (!account) return;
+  const btn = $<HTMLButtonElement>("self-btn");
+  btn.disabled = true;
+  try {
+    const at = Math.floor(Date.now() / 1000);
+    const message = `ADELANTO: link this wallet to my Self Agent ID, so my wallet and my AI agents share one credit record.\nWallet: ${account}\nTime: ${at}`;
+    say("self-status", "Sign the message in your wallet. It costs nothing and sends nothing.");
+    const hex = ("0x" + Array.from(new TextEncoder().encode(message), (b) => b.toString(16).padStart(2, "0")).join("")) as Hex;
+    const signature: Hex = await eth.request({ method: "personal_sign", params: [hex, account] });
+    const r = await fetch("/api/self/link", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: account, message, signature }) });
+    const s = (await r.json()) as SelfStatus & { error?: string };
+    if (!r.ok) throw new Error(s.error ?? `HTTP ${r.status}`);
+    showSelf(s);
+  } catch (e: any) {
+    say("self-status", isRejection(e) ? "Cancelled. Nothing was linked." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function showSelf(s: SelfStatus) {
+  if (s.linked) {
+    clearInterval(selfPoll);
+    say("self-status", "Linked. Your new terms apply from your next loan.", "ok");
+    return refresh().catch(() => {});
+  }
+  const reg = s.registration;
+  if (!reg) return;
+  if (reg.state === "failed") {
+    clearInterval(selfPoll);
+    return say("self-status", `Self did not finish: ${reg.error ?? "try again"}`, "bad");
+  }
+  const open = $<HTMLAnchorElement>("self-open");
+  open.href = reg.deepLink;
+  open.classList.remove("hidden");
+  $("self-btn").classList.add("hidden");
+  if (!isPhone) {
+    const qr = $<HTMLImageElement>("self-qr");
+    qr.src = reg.scanUrl;
+    qr.classList.remove("hidden");
+  }
+  say("self-status", isPhone ? "Open the Self app, scan your passport or ID, then come back here. This page updates by itself." : "Scan this with the Self app on your phone. This page updates by itself.");
+  clearInterval(selfPoll);
+  selfPoll = window.setInterval(async () => {
+    const next = await api<SelfStatus>(`/api/self?address=${account}`).catch(() => null);
+    if (next && (next.linked || next.registration?.state === "failed")) showSelf(next);
+  }, 5_000);
 }
 
 function placeMarker() {
@@ -297,7 +376,8 @@ function previewAmount() {
   const amount = Number(($("amount") as HTMLInputElement).value);
   if (!cfg?.rate || !amount) return void (out.innerHTML = "");
   try {
-    const t = loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, BigInt(cfg.rate.rate), Number(($("days") as HTMLSelectElement).value));
+    const bps = BigInt(Math.round((me?.credit?.securityPercent ?? 125) * 100));
+    const t = loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, BigInt(cfg.rate.rate), Number(($("days") as HTMLSelectElement).value), bps);
     out.innerHTML = `<span>Security <b>${dollars(t.security)}</b></span><span>Fee <b>${naira(t.fee)}</b></span><span>Repay <b>${naira(t.debt)}</b></span>`;
   } catch {
     // Out of range: the note above the field already gives this wallet's own range.
@@ -316,7 +396,7 @@ async function review(ev: Event) {
   if (!isAddress(recipientRaw, { strict: false })) return alert("That address does not look right. It starts with 0x and has 42 characters.");
   const recipient = getAddress(recipientRaw);
   if (recipient === account) return alert("Pay someone else: the loan goes to the person you owe.");
-  const terms = await api<Terms>(`/api/terms?amount=${amount}&days=${days}`).catch((e) => {
+  const terms = await api<Terms>(`/api/terms?amount=${amount}&days=${days}&address=${account}`).catch((e) => {
     alert(e.message);
     return null;
   });
@@ -335,7 +415,7 @@ async function review(ev: Event) {
   const p = BigInt(terms.principal);
   $("review-lines").innerHTML = [
     `<b>${naira(p)}</b> goes to ${short(recipient)} now.`,
-    `We hold <b>${dollars(BigInt(terms.security))}</b> of your USDT as security (125% of the loan, plus a little for rate moves). It comes back when the loan closes.`,
+    `We hold <b>${dollars(BigInt(terms.security))}</b> of your USDT as security (${terms.securityPercent ?? 125}% of the loan${(terms.securityPercent ?? 125) < 125 ? ", set by your Self record" : ""}, plus a little for rate moves). It comes back when the loan closes.`,
     `Fee: ${naira(BigInt(terms.fee))} (1.5%). You owe ${naira(BigInt(terms.debt))}, due within ${terms.termDays} days of payment.`,
     `Auto-repay: when new dollars arrive in this wallet, the agent can take up to <b>${dollars(BigInt(terms.autoRepayMax))}</b> to close this loan, never more, and never at a rate worse than ${perDollar(terms.floorRate)}. You can repay yourself any time.`,
     `Rate now: ${perDollar(terms.rate)} (${terms.venue === "textile" ? "Textile FX" : "Uniswap"}).`,
@@ -604,6 +684,7 @@ if (!eth && isPhone) $("connect-btn").textContent = "Open in MetaMask";
 setInterval(() => (account ? refresh().catch(() => {}) : landing()), 30_000);
 
 $("connect-btn").addEventListener("click", start);
+$("self-btn").addEventListener("click", verifySelf);
 $("pay-form").addEventListener("submit", review);
 $("confirm-btn").addEventListener("click", confirmPay);
 $("back-btn").addEventListener("click", resetPay);

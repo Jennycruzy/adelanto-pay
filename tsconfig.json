@@ -20,6 +20,7 @@
     "web/agentsProof.ts",
     "web/agents.ts",
     "web/self.ts",
+    "web/selfVerify.ts",
     "web/x402.ts",
     "agent-client"
   ]

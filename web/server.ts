@@ -16,6 +16,7 @@ import { PORT, PUBLIC_RPC, PUBLIC_URL } from "../shared/config.ts";
 import { proofPage } from "./proof.ts";
 import { facts, watchFacts } from "./facts.ts";
 import { handleAgents } from "./agents.ts";
+import { creditView, link, selfStatus } from "./selfVerify.ts";
 
 const POOL: Address = "0xc6972969D87914DB0a2B5533b9f948dC5a139518";
 const AGENT_ID = 10212;
@@ -84,8 +85,11 @@ async function terms(url: URL) {
   if (!Number.isFinite(amount) || amount <= 0) throw new HttpError(400, "amount in naira, e.g. ?amount=1000");
   const rate = await currentRate(30_000);
   if (!rate) throw new HttpError(503, "no rate right now; try again in a minute");
+  // A wallet linked to a Self-verified person leaves the security its record allows; anyone else 125%.
+  const who = url.searchParams.get("address");
+  const bps = who && isAddress(who, { strict: false }) ? BigInt(Math.round(creditView(db, who).securityPercent * 100)) : BOOK.securityBps;
   try {
-    return { ...loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, rate.rate, days), venue: rate.venue };
+    return { ...loanTerms(BigInt(Math.round(amount * 100)) * 10_000n, rate.rate, days, bps), securityPercent: Number(bps) / 100, venue: rate.venue };
   } catch (e: any) {
     throw new HttpError(400, e.message);
   }
@@ -108,7 +112,8 @@ async function me(url: URL) {
     ? (db.prepare(`SELECT * FROM actions WHERE loan_id IN (${borrowed.map(() => "?").join(",")}) ORDER BY id DESC`).all(...borrowed.map((l) => l.id)) as any[])
     : [];
   const rated = (facts.ratings ?? []).filter((r) => r.counts && r.client.toLowerCase() === lower).map((r) => r.loanId);
-  return { address: who, usdt, cngn, allowance, open, available: PERSON_LIMIT > open ? PERSON_LIMIT - open : 0n, borrowed, received, actions, rated };
+  const credit = creditView(db, who);
+  return { address: who, usdt, cngn, allowance, open: credit.open, available: credit.frozen ? 0n : credit.available, credit, borrowed, received, actions, rated };
 }
 
 /**
@@ -158,12 +163,28 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
       return res.end(JSON.stringify(r.body, big));
     }
   }
+  if (url.pathname === "/api/self/link" && req.method === "POST") {
+    let raw = "";
+    for await (const c of req) {
+      raw += c;
+      if (raw.length > 4_096) throw new HttpError(413, "body too large");
+    }
+    let body: any;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      throw new HttpError(400, "bad json");
+    }
+    return send(res, 200, await link(db, body));
+  }
   if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, { error: "method" });
   switch (url.pathname) {
     case "/api/status":
       return send(res, 200, await status());
     case "/api/terms":
       return send(res, 200, await terms(url));
+    case "/api/self":
+      return send(res, 200, selfStatus(db, url.searchParams.get("address") ?? ""));
     case "/api/me":
       return send(res, 200, await me(url));
     case "/api/agent":
