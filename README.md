@@ -73,10 +73,10 @@ How Self Agent ID decides:
 | | Rule | Code |
 |---|---|---|
 | Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening; anything else gets `401` with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
-| Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:164`](web/agents.ts#L164), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
-| Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:171`](web/agents.ts#L171), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
+| Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:168`](web/agents.ts#L168), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
+| Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:175`](web/agents.ts#L175), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
 | Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, signed with their wallet. A blocked agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |
-| Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:163`](web/agents.ts#L163) |
+| Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:165`](web/agents.ts#L165) |
 
 **Try it in 10 seconds, no wallet needed:** an agent without a Self Agent ID is turned away before it can pay anything.
 
