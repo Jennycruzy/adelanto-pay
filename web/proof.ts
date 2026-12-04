@@ -122,7 +122,7 @@ export function agentSection(db: Db, facts: Facts, nowSec = Math.floor(Date.now(
 export function proofPage(db: Db, facts: Facts = {}): string {
   const loans = db.prepare("SELECT * FROM loans ORDER BY id DESC").all() as LoanRow[];
   // x402 payments and refusals have their own section (agentsProof.ts); the loan steps they lead to stay here.
-  const actions = db.prepare("SELECT * FROM actions WHERE kind NOT IN ('checked', 'x402_rate', 'x402_advance', 'x402_repaid', 'x402_refused') ORDER BY id DESC LIMIT 200").all() as any[];
+  const actions = db.prepare("SELECT * FROM actions WHERE kind NOT IN ('checked', 'x402_rate', 'x402_standing', 'x402_advance', 'x402_repaid', 'x402_refused') ORDER BY id DESC LIMIT 200").all() as any[];
   const rate = db.prepare("SELECT * FROM rates ORDER BY at DESC LIMIT 1").get() as any;
   const paid = loans.filter((l) => l.paid_tx);
   const total = paid.reduce((s, l) => s + BigInt(l.principal), 0n);

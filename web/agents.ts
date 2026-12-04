@@ -5,6 +5,8 @@
 //   POST /x402/advance         {recipient, naira, days}: pay the security, the recipient gets cNGN
 //   GET  /x402/advance?job=ID  where that advance is (free)
 //   POST /x402/repay           {loan}: pay what is owed; the loan closes and the security comes back
+//   GET  /x402/standing?agent=ID  for any x402 seller: is the human behind Self agent ID in good
+//                              standing here? ($0.001; answers late or not and loans repaid, never who)
 //
 // Every paid call must be signed by an agent registered in Self Agent ID (self.ts).
 // All the agents of one human share one credit line (agent/src/credit.ts):
@@ -12,18 +14,20 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAddress, isAddress, type Address } from "viem";
 import { chainClient } from "../agent/src/chain.ts";
-import { creditForLoan, rememberPerson } from "../agent/src/credit.ts";
+import { creditForLoan, personCredit, rememberPerson, type Credit } from "../agent/src/credit.ts";
 import { logAction, type Db, type LoanRow } from "../agent/src/db.ts";
 import { currentRate } from "../agent/src/rate.ts";
 import { loanBookAbi } from "../shared/abi.ts";
 import { LOAN_BOOK } from "../shared/celo.ts";
 import { BOOK, loanTerms, naira } from "../shared/terms.ts";
 import { PUBLIC_URL } from "../shared/config.ts";
-import { whoIsAsking, type Asker } from "./self.ts";
+import { personOfAgent, whoIsAsking, type Asker } from "./self.ts";
 import { charge, forgetQuote, requirementsFor, X402_NETWORK, payTo } from "./x402.ts";
 
 /** Price of a rate read: $0.001. */
 export const RATE_PRICE = 1_000n;
+/** Price of a standing check: $0.001. */
+export const STANDING_PRICE = 1_000n;
 /** The least an advance charges as security, so a person with a perfect record still makes one real payment. */
 export const MIN_SECURITY = 10_000n; // $0.01
 const MAX_BODY = 4_096;
@@ -55,7 +59,7 @@ export function describe() {
     terms: {
       fee: `${Number(BOOK.feeBps) / 100}% of the naira, added to what is owed`,
       security: "Paid over x402 when you ask, returned when the loan closes. 50% of the debt for a new verified person, 10 points less for each loan repaid on time (never below $0.01).",
-      line: "₦5,000 open at once for a new verified person, ₦5,000 more for each loan repaid on time, up to ₦50,000. One loan is ₦500–₦3,000.",
+      line: "₦5,000 open at once for a new verified person, ₦5,000 more for each loan repaid on time, up to ₦50,000 earned; at most ₦10,000 open at once (what the lending agent may pay out in a day). One loan is ₦500–₦3,000.",
       late: "A loan past its due date plus 3 days freezes the person on all their agents until it is repaid.",
     },
     endpoints: {
@@ -63,6 +67,7 @@ export function describe() {
       "POST /x402/advance": '{"recipient":"0x…","naira":1000,"days":7}; price = your security',
       "GET /x402/advance?job=ID": "where your advance is; free",
       "POST /x402/repay": '{"loan":ID}; price = what you owe at today\'s rate',
+      "GET /x402/standing?agent=ID": "for any seller: is the human behind Self agent ID in good standing with ADELANTO (late or not, loans repaid on time, a loan open now)? Covers all that person's agents and wallets, says nothing about who they are; $0.001",
     },
     refusals: { 401: "no Self Agent ID, or the signature or human proof failed", 403: "sanctions screening, or a late loan", 429: "over the person's credit line" },
   };
@@ -80,8 +85,9 @@ export async function handleAgents(db: Db, req: IncomingMessage, res: ServerResp
   const path = url.pathname;
   if (path === "/x402" && req.method === "GET") return { status: 200, body: describe() };
   if (path === "/x402/advance" && req.method === "GET") return advanceStatus(db, url);
-  if (!["/x402/rate", "/x402/advance", "/x402/repay"].includes(path)) return undefined;
-  if ((path === "/x402/rate") !== (req.method === "GET") || (req.method !== "GET" && req.method !== "POST")) return { status: 405, body: { error: "method" } };
+  if (!["/x402/rate", "/x402/standing", "/x402/advance", "/x402/repay"].includes(path)) return undefined;
+  const getOnly = path === "/x402/rate" || path === "/x402/standing";
+  if (getOnly !== (req.method === "GET") || (req.method !== "GET" && req.method !== "POST")) return { status: 405, body: { error: "method" } };
 
   const body = req.method === "POST" ? await readBody(req) : "";
   const signedUrl = `${PUBLIC_URL}${req.url ?? path}`;
@@ -92,6 +98,7 @@ export async function handleAgents(db: Db, req: IncomingMessage, res: ServerResp
   const pay = (req.headers["payment-signature"] ?? req.headers["x-payment"]) as string | undefined;
 
   if (path === "/x402/rate") return rate(db, who, pay, signedUrl);
+  if (path === "/x402/standing") return standing(db, who, url, pay, signedUrl);
   let input: any;
   try {
     input = JSON.parse(body || "{}");
@@ -111,6 +118,32 @@ async function rate(db: Db, who: Extract<Asker, { ok: true }>, pay: string | und
   forgetQuote(`rate:${who.agent}`);
   logAction(db, { kind: "x402_rate", ok: true, tx: c.tx, detail: { agentId: who.agentId.toString(), usdt: c.amount } });
   return { status: 200, headers: c.headers, body: { nairaPerDollar: Number(r.rate) / 1e6, venue: r.venue, textile: r.textile && Number(r.textile) / 1e6, uniswap: r.uniswap && Number(r.uniswap) / 1e6, at: r.at, paid: c.tx } };
+}
+
+/** What a standing check says about a person: their record with ADELANTO, nothing about who they are. */
+export function standingView(c: Credit & { open: bigint }) {
+  const state = c.frozen ? "frozen" : c.history.onTime === 0 && c.open === 0n ? "new" : "good";
+  return { standing: state, repaidOnTime: c.history.onTime, late: c.history.late, loanOpenNow: c.open > 0n };
+}
+
+async function standing(db: Db, who: Extract<Asker, { ok: true }>, url: URL, pay: string | undefined, signed: string): Promise<Reply> {
+  const raw = url.searchParams.get("agent") ?? "";
+  if (!/^\d{1,12}$/.test(raw)) return { status: 400, body: { error: "agent", reason: "agent=<Self Agent ID number>, e.g. agent=258" } };
+  const subject = BigInt(raw);
+  const ref = await personOfAgent(subject);
+  if (!ref) return { status: 404, body: { error: "no_human", reason: `Self agent #${subject} has no human proof, so it has no standing here` } };
+  const reqs = await requirementsFor(`standing:${who.agent}:${subject}`, STANDING_PRICE);
+  const c = await charge(pay, reqs, { url: signed, description: `Standing of the human behind Self agent #${subject} with ADELANTO` });
+  if (!c.paid) return { status: c.status, body: c.body, headers: c.headers };
+  forgetQuote(`standing:${who.agent}:${subject}`);
+  const wallets = (db.prepare("SELECT wallet FROM people WHERE person_ref = ?").all(ref.toLowerCase()) as { wallet: string }[]).map((r) => r.wallet);
+  const view = standingView(personCredit(db, ref, wallets, Math.floor(Date.now() / 1000)));
+  logAction(db, { kind: "x402_standing", ok: true, tx: c.tx, detail: { agentId: who.agentId.toString(), subject: subject.toString(), usdt: c.amount, standing: view.standing } });
+  return {
+    status: 200,
+    headers: c.headers,
+    body: { agent: Number(subject), humanVerified: true, ...view, covers: "every agent and wallet of this person, through Self's per-person nullifier", source: `loans on Celo LoanBook ${LOAN_BOOK}`, at: new Date().toISOString(), paid: c.tx },
+  };
 }
 
 async function advance(db: Db, who: Extract<Asker, { ok: true }>, input: any, pay: string | undefined, url: string): Promise<Reply> {
@@ -168,7 +201,7 @@ function quoteView(t: ReturnType<typeof loanTerms>, security: bigint, credit: Re
     securityPercent: Number(credit.bps) / 100,
     nairaPerDollar: Number(t.rate) / 1e6,
     days: t.termDays,
-    person: { line: Number(credit.limit) / 1e6, open: Number(credit.open) / 1e6, repaidOnTime: credit.history.onTime },
+    person: { line: Number(credit.limit) / 1e6, earned: Number(credit.earned) / 1e6, open: Number(credit.open) / 1e6, repaidOnTime: credit.history.onTime },
   };
 }
 

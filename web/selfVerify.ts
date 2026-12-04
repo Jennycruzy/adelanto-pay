@@ -53,6 +53,7 @@ export function creditView(db: Db, wallet: string) {
     verified: c.verified,
     securityPercent: Number(c.bps) / 100,
     line: c.limit,
+    earned: c.earned,
     open: c.open,
     available: c.limit > c.open ? c.limit - c.open : 0n,
     repaidOnTime: c.history.onTime,

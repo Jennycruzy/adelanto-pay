@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { creditFor, historyOf, personCredit, personRefOf, GRACE, UNVERIFIED, VERIFIED } from "./credit.ts";
+import { creditFor, historyOf, personCredit, personRefOf, GRACE, UNVERIFIED, VERIFIED, AT_ONCE } from "./credit.ts";
 import { openDb } from "./db.ts";
 
 const N = 1_000_000n;
@@ -22,10 +22,12 @@ test("a verified person starts at 50% and ₦5,000", () => {
 
 test("each on-time repayment: 10 points less security, ₦5,000 more line, with floors and caps", () => {
   assert.equal(creditFor(ref, { onTime: 2, late: 0 }).bps, 3_000n);
-  assert.equal(creditFor(ref, { onTime: 2, late: 0 }).limit, 15_000n * N);
+  assert.equal(creditFor(ref, { onTime: 2, late: 0 }).earned, 15_000n * N);
+  assert.equal(creditFor(ref, { onTime: 1, late: 0 }).limit, 10_000n * N);
+  assert.equal(creditFor(ref, { onTime: 2, late: 0 }).limit, AT_ONCE, "never more open than the agent may pay out in a day");
   assert.equal(creditFor(ref, { onTime: 5, late: 0 }).bps, 0n);
   assert.equal(creditFor(ref, { onTime: 9, late: 0 }).bps, 0n);
-  assert.equal(creditFor(ref, { onTime: 20, late: 0 }).limit, VERIFIED.maxLimit);
+  assert.equal(creditFor(ref, { onTime: 20, late: 0 }).earned, VERIFIED.maxLimit);
 });
 
 test("one late loan freezes the person", () => {
@@ -76,7 +78,8 @@ test("all of a person's agents and wallets share one line", () => {
   const c = personCredit(db, ref, ["0xHuman"], 200);
   assert.deepEqual(c.history, { onTime: 2, late: 0 });
   assert.equal(c.bps, 3_000n);
-  assert.equal(c.limit, 15_000n * N);
+  assert.equal(c.earned, 15_000n * N);
+  assert.equal(c.limit, AT_ONCE);
   assert.equal(c.open, 4_000n * N, "agent A's ₦3,000 + agent B's ₦1,000");
   assert.equal(personCredit(db, ref, ["0xhuman"], 200, 3).open, 3_000n * N, "a loan can be left out of its own check");
 });
@@ -103,4 +106,9 @@ test("a loan from a verified person's MiniPay wallet uses their shared record", 
   assert.equal(c.open, 4_000n * N);
   const stranger = creditForLoan(db, { id: 98, borrower: "0xc" }, 200);
   assert.equal(stranger.verified, false);
+});
+
+test("the at-once cap is the agent key's daily naira cap", async () => {
+  const { AGENT_LIMITS } = await import("./grant.ts");
+  assert.equal(AT_ONCE, BigInt(AGENT_LIMITS.cngnPerDay) * N);
 });

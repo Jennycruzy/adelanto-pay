@@ -9,6 +9,8 @@
 //  - verified: 50% security on the first loan, 10 points less for each loan
 //    repaid on time (down to 0%); ₦5,000 open at once, ₦5,000 more for each
 //    on-time repayment (up to ₦50,000);
+//  - one person never has more open at once than the lender's agent may pay out
+//    in a day (AT_ONCE, the Altana key's daily cNGN cap), whatever the record earned;
 //  - a loan past its due date plus the grace period freezes that person on
 //    every wallet and agent they have.
 import { keccak256, encodeAbiParameters, type Hex } from "viem";
@@ -26,12 +28,18 @@ export const VERIFIED = {
   maxLimit: 50_000n * NAIRA,
 } as const;
 
+/** The most one person may have open at once: the lending agent's Altana key may pay out ₦10,000 a day
+ *  (grant.ts AGENT_LIMITS.cngnPerDay), so a line above it could never be paid. The record keeps growing
+ *  (`earned`); what can be open follows the pool. */
+export const AT_ONCE = 10_000n * NAIRA;
+
 export type History = { onTime: number; late: number };
 export type Credit = {
   verified: boolean;
   personRef?: Hex;
   bps: bigint; // security this person leaves, in basis points of the debt
-  limit: bigint; // cNGN this person may have open at once
+  limit: bigint; // cNGN this person may have open at once (the earned line, at most AT_ONCE)
+  earned: bigint; // the line their record has earned
   frozen: boolean;
   history: History;
 };
@@ -40,15 +48,17 @@ export type Credit = {
 export const personRefOf = (nullifier: bigint): Hex => keccak256(encodeAbiParameters([{ type: "uint256" }], [nullifier]));
 
 export function creditFor(personRef: Hex | undefined, h: History): Credit {
-  if (!personRef) return { verified: false, bps: UNVERIFIED.bps, limit: UNVERIFIED.limit, frozen: false, history: h };
+  if (!personRef) return { verified: false, bps: UNVERIFIED.bps, limit: UNVERIFIED.limit, earned: UNVERIFIED.limit, frozen: false, history: h };
   const steps = BigInt(h.onTime);
   const down = VERIFIED.firstBps - VERIFIED.stepBps * steps;
-  const up = VERIFIED.firstLimit + VERIFIED.stepLimit * steps;
+  const up0 = VERIFIED.firstLimit + VERIFIED.stepLimit * steps;
+  const earned = up0 < VERIFIED.maxLimit ? up0 : VERIFIED.maxLimit;
   return {
     verified: true,
     personRef,
     bps: down > 0n ? down : 0n,
-    limit: up < VERIFIED.maxLimit ? up : VERIFIED.maxLimit,
+    limit: earned < AT_ONCE ? earned : AT_ONCE,
+    earned,
     frozen: h.late > 0,
     history: h,
   };

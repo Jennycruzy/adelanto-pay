@@ -29,7 +29,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
   const acts = db.prepare("SELECT * FROM actions WHERE kind LIKE 'x402_%' ORDER BY id DESC LIMIT 300").all() as Act[];
   const jobs = new Map((db.prepare("SELECT pay_tx, loan_id, result_tx, kind FROM agent_jobs").all() as any[]).map((j) => [String(j.pay_tx).toLowerCase(), j]));
 
-  const payments = acts.filter((a) => ["x402_rate", "x402_advance", "x402_repaid"].includes(a.kind));
+  const payments = acts.filter((a) => ["x402_rate", "x402_standing", "x402_advance", "x402_repaid"].includes(a.kind));
   const refusals = acts.filter((a) => a.kind === "x402_refused");
   const paidUsdt = payments.reduce((s, a) => s + BigInt(JSON.parse(a.detail ?? "{}").usdt ?? JSON.parse(a.detail ?? "{}").security ?? 0), 0n);
   const agentsServed = new Set(payments.map((a) => JSON.parse(a.detail ?? "{}").agentId)).size;
@@ -40,6 +40,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
       const j = jobs.get(String(a.tx).toLowerCase());
       const what =
         a.kind === "x402_rate" ? "Rate read"
+        : a.kind === "x402_standing" ? `Standing check of ${selfAgent(d.subject)}: ${esc(d.standing)}`
         : a.kind === "x402_advance" ? `Security for ${naira(BigInt(d.naira ?? 0))}${j?.loan_id ? `, loan <a href="#loan-${j.loan_id}">#${j.loan_id}</a>` : ""} (${Number(d.bps ?? 0) / 100}% for this person)`
         : `Repaid loan <a href="#loan-${a.loan_id}">#${a.loan_id}</a>; security returned`;
       const usdt = BigInt(d.usdt ?? d.security ?? 0);
@@ -68,12 +69,12 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
       const agents = (p.agents ?? "").split(",").filter(Boolean).map((id) => selfAgent(id)).join(", ");
       return `<tr><td>Person ${i + 1} <span class="muted">${esc(p.person_ref.slice(0, 8))}…</span></td><td>${agents}</td>
         <td class="num">${c.history.onTime}</td><td class="num">${c.history.late}</td>
-        <td class="num">${c.frozen ? "frozen" : `${Number(c.bps) / 100}%`}</td><td class="num">${naira(c.limit)}</td><td class="num">${naira(c.open)}</td></tr>`;
+        <td class="num">${c.frozen ? "frozen" : `${Number(c.bps) / 100}%`}</td><td class="num">${naira(c.limit)}${c.earned > c.limit ? ` <span class="muted">(${naira(c.earned)} earned)</span>` : ""}</td><td class="num">${naira(c.open)}</td></tr>`;
     })
     .join("");
 
   return `<h2>Agents borrowing over x402</h2>
-<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000; one late loan freezes the person on every agent. How to call it: <a href="/x402">/x402</a>.</p>
+<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000, with at most ₦10,000 open at once (what the lending agent may pay out in a day); one late loan freezes the person on every agent. How to call it: <a href="/x402">/x402</a>.</p>
 <section class="stats">
   <div><b>${payments.length}</b><span>x402 payments</span></div>
   <div><b>${dollars(paidUsdt)}</b><span>paid over x402</span></div>

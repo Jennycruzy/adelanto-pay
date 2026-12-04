@@ -54,6 +54,8 @@ export function adelanto(o: Options) {
     about: () => fetch(`${base}/x402`).then((r) => r.json()),
     /** Naira per dollar the lending agent uses ($0.001). */
     rate: () => call("GET", "/x402/rate"),
+    /** Is the human behind Self agent `agentId` in good standing here? Late or not, loans repaid; never who ($0.001). */
+    standing: (agentId: number) => call("GET", `/x402/standing?agent=${agentId}`),
     /** Ask what an advance would cost without paying: returns the 402 quote. */
     quote: (a: { recipient: string; naira: number; days?: number }) => call("POST", "/x402/advance", a, false),
     /** Pay the security and have `recipient` paid `naira` in cNGN now. */

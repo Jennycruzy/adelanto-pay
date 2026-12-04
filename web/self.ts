@@ -34,6 +34,12 @@ const h = (hs: Headers, k: string) => {
   return Array.isArray(v) ? v[0] : v;
 };
 
+/** The one-way person reference of any Self agent, or undefined if it has no human proof. */
+export async function personOfAgent(agentId: bigint): Promise<Hex | undefined> {
+  const n = await client.readContract({ address: SELF_REGISTRY, abi: registryAbi, functionName: "getHumanNullifier", args: [agentId] }).catch(() => 0n);
+  return n ? personRefOf(n) : undefined;
+}
+
 export async function whoIsAsking(headers: Headers, method: string, url: string, body: string): Promise<Asker> {
   const signature = h(headers, HEADERS.SIGNATURE);
   const timestamp = h(headers, HEADERS.TIMESTAMP);

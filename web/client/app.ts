@@ -22,7 +22,7 @@ type Loan = {
 type Check = { key: string; ok: boolean; text: string };
 type AgentAction = { id: number; at: number; kind: string; ok: boolean; tx: string | null; reason: string | null; detail: { checks?: Check[]; decision?: string } | null };
 type AgentView = { loan: Loan | null; actions: AgentAction[]; agent: { id: number; key: string; lastTick: number } };
-type Credit = { verified: boolean; securityPercent: number; line: string; open: string; available: string; repaidOnTime: number; frozen: boolean };
+type Credit = { verified: boolean; securityPercent: number; line: string; earned?: string; open: string; available: string; repaidOnTime: number; frozen: boolean };
 type Me = { usdt: string; cngn: string; allowance: string; open: string; available: string; credit?: Credit; borrowed: Loan[]; received: Loan[]; rated: number[] };
 type SelfStatus = { linked: boolean; agentId: number | null; credit: Credit; registration: { state: string; deepLink: string; scanUrl: string; expiresAt: string; error?: string } | null };
 type Terms = { principal: string; fee: string; debt: string; security: string; floorRate: string; autoRepayMax: string; approve: string; rate: string; termDays: number; venue: string; securityPercent?: number };
@@ -283,7 +283,7 @@ function renderSelf() {
     $("self-badge").textContent = "✓";
     $("self-text").textContent = c.frozen
       ? "A loan of yours is past its due date. New loans wait until it is repaid."
-      : `Your security is ${c.securityPercent}% and your limit is ${line}, shared with your AI agents. Each loan repaid on time lowers the security by 10 points and adds ₦5,000 to the limit.`;
+      : `Your security is ${c.securityPercent}% and your limit is ${line}, shared with your AI agents.${c.earned && BigInt(c.earned) > BigInt(c.line) ? ` Your record has earned ${naira(BigInt(c.earned))}; up to ${line} can be open at once, what the lender's agent may pay out in a day.` : ""} Each loan repaid on time lowers the security by 10 points and adds ₦5,000 to the limit.`;
     $("self-btn").classList.add("hidden");
     $("self-open").classList.add("hidden");
     $("self-qr").classList.add("hidden");
