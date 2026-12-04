@@ -44,8 +44,16 @@ export function openDb(path = process.env.DB_PATH ?? "data/adelanto.sqlite"): Db
   `);
   // Credit by person: the Self person reference a loan was opened for, and the security level it was paid at.
   const cols = new Set((db.prepare("PRAGMA table_info(loans)").all() as { name: string }[]).map((c) => c.name));
-  if (!cols.has("person_ref")) db.exec("ALTER TABLE loans ADD COLUMN person_ref TEXT");
-  if (!cols.has("security_bps")) db.exec("ALTER TABLE loans ADD COLUMN security_bps INTEGER");
+  // Another process (web server or agent) may add the same column at the same moment.
+  const addColumn = (sql: string) => {
+    try {
+      db.exec(sql);
+    } catch (e: any) {
+      if (!/duplicate column name/i.test(String(e?.message))) throw e;
+    }
+  };
+  if (!cols.has("person_ref")) addColumn("ALTER TABLE loans ADD COLUMN person_ref TEXT");
+  if (!cols.has("security_bps")) addColumn("ALTER TABLE loans ADD COLUMN security_bps INTEGER");
   db.exec("CREATE INDEX IF NOT EXISTS loans_person ON loans (person_ref)");
   // Wallets and agents checked against the Self registry: which person (one-way reference) each belongs to.
   db.exec(`CREATE TABLE IF NOT EXISTS people (
