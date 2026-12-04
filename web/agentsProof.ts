@@ -5,6 +5,7 @@
 import type { Hex } from "viem";
 import { personCredit } from "../agent/src/credit.ts";
 import type { Db } from "../agent/src/db.ts";
+import { limitOf } from "./myAgents.ts";
 import { naira, dollars } from "../shared/terms.ts";
 
 const EXPLORER = "https://celo.blockscout.com";
@@ -21,6 +22,8 @@ export const REFUSED: Record<string, string> = {
   person_frozen: "Person frozen: a loan is past due",
   over_person_line: "Over the person's credit line",
   not_your_loan: "Tried to repay another person's loan",
+  agent_blocked: "Blocked by its human",
+  over_agent_cap: "Over the limit its human set for this agent",
 };
 
 type Act = { id: number; at: number; kind: string; loan_id: number | null; ok: number; tx: string | null; reason: string | null; detail: string | null };
@@ -66,7 +69,11 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
     .map((p, i) => {
       const wallets = (db.prepare("SELECT wallet FROM people WHERE person_ref = ?").all(p.person_ref) as { wallet: string }[]).map((r) => r.wallet);
       const c = personCredit(db, p.person_ref as Hex, wallets, nowSec);
-      const agents = (p.agents ?? "").split(",").filter(Boolean).map((id) => selfAgent(id)).join(", ");
+      const agents = (p.agents ?? "").split(",").filter(Boolean).map((id) => {
+        const l = limitOf(db, Number(id));
+        const own = !l ? "" : l.blocked ? " (blocked by its human)" : l.cap != null ? ` (up to ${naira(l.cap)}, set by its human)` : "";
+        return selfAgent(id) + (own ? `<span class="muted">${own}</span>` : "");
+      }).join(", ");
       return `<tr><td>Person ${i + 1} <span class="muted">${esc(p.person_ref.slice(0, 8))}…</span></td><td>${agents}</td>
         <td class="num">${c.history.onTime}</td><td class="num">${c.history.late}</td>
         <td class="num">${c.frozen ? "frozen" : `${Number(c.bps) / 100}%`}</td><td class="num">${naira(c.limit)}${c.earned > c.limit ? ` <span class="muted">(${naira(c.earned)} earned)</span>` : ""}</td><td class="num">${naira(c.open)}</td></tr>`;
@@ -74,7 +81,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
     .join("");
 
   return `<h2>Agents borrowing over x402</h2>
-<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000, with at most ₦10,000 open at once (what the lending agent may pay out in a day); one late loan freezes the person on every agent. How to call it: <a href="/x402">/x402</a>.</p>
+<p class="muted">An AI agent that pays someone in naira for its human gets the naira here and pays back in USD₮, over x402, settled on Celo by Celo's x402 facilitator into the lending wallet. Only agents with a Self Agent ID are served. Self gives all the agents of one person the same anonymous reference, so they share one credit line: the security starts at 50% and falls 10 points with each loan repaid on time; the line starts at ₦5,000 and grows ₦5,000 with each, up to ₦50,000, with at most ₦10,000 open at once (what the lending agent may pay out in a day); one late loan freezes the person on every agent. In the app, the person sees all their agents and can give each its own limit or block it, signed with their wallet. How to call it: <a href="/x402">/x402</a>.</p>
 <section class="stats">
   <div><b>${payments.length}</b><span>x402 payments</span></div>
   <div><b>${dollars(paidUsdt)}</b><span>paid over x402</span></div>

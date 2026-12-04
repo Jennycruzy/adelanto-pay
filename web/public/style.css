@@ -137,6 +137,13 @@ button.busy::after {
 .plain li { padding: 12px 0; border-top: 1px solid var(--line); }
 .plain li:first-child { border-top: 0; }
 .note { font-size: 14px; color: var(--muted); }
+.agent-row { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
+.agent-row .who b { display: block; }
+.agent-row .who span { font-size: 13px; color: var(--muted); }
+.agent-row .ctl { display: flex; gap: 8px; align-items: center; }
+.agent-row select { flex: 1; min-width: 0; padding: 8px 10px; }
+.agent-row button { width: auto; padding: 8px 14px; }
+.agent-row.blocked .who b { color: var(--muted); text-decoration: line-through; }
 .status { margin-top: 12px; font-size: 15px; font-weight: 600; }
 .status.ok { color: var(--ok); }
 .status.warn { color: var(--warn); }

@@ -276,6 +276,7 @@ async function refresh() {
 function renderSelf() {
   const c = me?.credit;
   if (!c) return;
+  loadAgents().catch(() => {});
   $("self-card").classList.remove("hidden");
   const line = naira(BigInt(c.line));
   if (c.verified) {
@@ -294,6 +295,76 @@ function renderSelf() {
     $("self-text").textContent = `Prove you are a real adult once, with your passport or ID in the Self app: your security drops from 125% to 50% and your limit goes from ${line} to ₦5,000, shared with any AI agents you register. We never see or keep your document details.`;
     $("self-btn").classList.remove("hidden");
   }
+}
+
+type MyAgent = { agentId: number; address: string; open: string; loans: number; cap: number | null; blocked: boolean };
+const CAPS = [null, 500, 1000, 2000, 3000, 5000, 10000];
+
+let agentsAt = 0;
+async function loadAgents(force = false) {
+  if (!force && Date.now() - agentsAt < 30_000) return;
+  agentsAt = Date.now();
+  if (!account || !me?.credit?.verified) return $("agents-card").classList.add("hidden");
+  const r = await fetch(`/api/agents?address=${account}`).then((x) => x.json()).catch(() => null);
+  const list: MyAgent[] = r?.agents ?? [];
+  if (!r?.linked || !list.length) return $("agents-card").classList.add("hidden");
+  $("agents-card").classList.remove("hidden");
+  $("agents-count").textContent = `${list.length} verified`;
+  const box = $("agents-list");
+  box.replaceChildren(
+    ...list.map((a) => {
+      const row = document.createElement("div");
+      row.className = `agent-row${a.blocked ? " blocked" : ""}`;
+      const who = document.createElement("div");
+      who.className = "who";
+      const b = document.createElement("b");
+      b.textContent = `Self agent #${a.agentId}`;
+      const s = document.createElement("span");
+      s.textContent = `${a.blocked ? "Blocked" : `${naira(BigInt(a.open))} open`} · ${a.loans} loan${a.loans === 1 ? "" : "s"} · ${a.address.slice(0, 6)}…${a.address.slice(-4)}`;
+      who.append(b, s);
+      const ctl = document.createElement("div");
+      ctl.className = "ctl";
+      const sel = document.createElement("select");
+      sel.setAttribute("aria-label", `Limit for agent #${a.agentId}`);
+      for (const c of CAPS) {
+        const o = document.createElement("option");
+        o.value = c == null ? "" : String(c);
+        o.textContent = c == null ? "Shares my line" : `Up to ${naira(BigInt(c) * 1_000_000n)}`;
+        if (c === a.cap) o.selected = true;
+        sel.append(o);
+      }
+      sel.disabled = a.blocked;
+      sel.onchange = () => setAgentLimit(a.agentId, sel.value ? Number(sel.value) : null, false);
+      const btn = document.createElement("button");
+      btn.className = "secondary";
+      btn.textContent = a.blocked ? "Unblock" : "Block";
+      btn.onclick = () => setAgentLimit(a.agentId, a.blocked ? a.cap : null, !a.blocked);
+      ctl.append(sel, btn);
+      row.append(who, ctl);
+      return row;
+    }),
+  );
+}
+
+async function setAgentLimit(agentId: number, cap: number | null, blocked: boolean) {
+  if (!account) return;
+  try {
+    const at = Math.floor(Date.now() / 1000);
+    const message =
+      `ADELANTO: limits for my AI agent Self #${agentId}.\n` +
+      (blocked ? "Blocked: it may not borrow." : cap ? `It may have at most ₦${cap.toLocaleString("en-US")} open at once.` : "No limit of its own: it shares my credit line.") +
+      `\nWallet: ${account}\nTime: ${at}`;
+    say("agents-status", "Sign the message in your wallet. It costs nothing and sends nothing.");
+    const hex = ("0x" + Array.from(new TextEncoder().encode(message), (x) => x.toString(16).padStart(2, "0")).join("")) as Hex;
+    const signature: Hex = await eth.request({ method: "personal_sign", params: [hex, account] });
+    const r = await fetch("/api/agents/limit", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ address: account, agentId, cap, blocked, at, signature }) });
+    const out = await r.json();
+    if (!r.ok) throw new Error(out.error ?? `HTTP ${r.status}`);
+    say("agents-status", blocked ? `Agent #${agentId} is blocked. It is refused from its next request.` : `Saved. Agent #${agentId} ${cap ? `may have up to ${naira(BigInt(cap) * 1_000_000n)} open` : "shares your line"}.`, "ok");
+  } catch (e: any) {
+    say("agents-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  }
+  await loadAgents(true);
 }
 
 let selfPoll: number | undefined;

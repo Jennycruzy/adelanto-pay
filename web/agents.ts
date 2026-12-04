@@ -9,7 +9,8 @@
 //                              standing here? ($0.001; answers late or not and loans repaid, never who)
 //
 // Every paid call must be signed by an agent registered in Self Agent ID (self.ts).
-// All the agents of one human share one credit line (agent/src/credit.ts):
+// All the agents of one human share one credit line (agent/src/credit.ts), and the
+// human can give each agent its own limit or block it, in the app (myAgents.ts):
 //   401 no or bad Self Agent ID · 403 sanctions or a late loan · 429 over the person's line.
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { getAddress, isAddress, type Address } from "viem";
@@ -22,6 +23,7 @@ import { EARLIER_LOAN_BOOK, LOAN_BOOK } from "../shared/celo.ts";
 import { BOOK, loanTerms, naira } from "../shared/terms.ts";
 import { PUBLIC_URL } from "../shared/config.ts";
 import { personOfAgent, whoIsAsking, type Asker } from "./self.ts";
+import { agentLimitRefusal, agentOpen, limitOf } from "./myAgents.ts";
 import { charge, forgetQuote, requirementsFor, X402_NETWORK, payTo } from "./x402.ts";
 
 /** Price of a rate read: $0.001. */
@@ -69,7 +71,7 @@ export function describe() {
       "POST /x402/repay": '{"loan":ID}; price = what you owe at today\'s rate',
       "GET /x402/standing?agent=ID": "for any seller: is the human behind Self agent ID in good standing with ADELANTO (late or not, loans repaid on time, a loan open now)? Covers all that person's agents and wallets, says nothing about who they are; $0.001",
     },
-    refusals: { 401: "no Self Agent ID, or the signature or human proof failed", 403: "sanctions screening, or a late loan", 429: "over the person's credit line" },
+    refusals: { 401: "no Self Agent ID, or the signature or human proof failed", 403: "sanctions screening, a late loan, or the agent's human blocked it", 429: "over the person's credit line, or over the limit the human set for this agent" },
   };
 }
 
@@ -161,6 +163,8 @@ async function advance(db: Db, who: Extract<Asker, { ok: true }>, input: any, pa
   const credit = creditForLoan(db, { id: 0, borrower: who.agent, person_ref: who.personRef }, now);
   const agentId = who.agentId;
   if (credit.frozen) return refuse(db, path, { status: 403, code: "person_frozen", reason: "A loan by this person (on one of their agents or wallets) is past its due date and grace period. New advances wait until it is repaid." }, agentId);
+  const own = agentLimitRefusal(limitOf(db, agentId), agentOpen(db, who.agent), principal, agentId);
+  if (own) return refuse(db, path, own, agentId, { asked: principal.toString() });
   if (credit.open + principal > credit.limit) {
     return refuse(db, path, { status: 429, code: "over_person_line", reason: `This person's line is ${naira(credit.limit)} across all their agents and wallets; ${naira(credit.open)} is already open.` }, agentId, { open: credit.open.toString(), limit: credit.limit.toString(), asked: principal.toString() });
   }

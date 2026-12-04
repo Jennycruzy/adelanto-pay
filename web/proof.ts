@@ -150,6 +150,7 @@ export function proofPage(db: Db, facts: Facts = {}): string {
         : a.kind === "convert" ? (a.ok ? `Bought ${naira(BigInt(d.bought ?? 0))} for ${dollars(BigInt(d.sold ?? 0))} on Textile FX` : `Textile FX could not fill: ${esc(a.reason ?? "")}; ${esc(d.fallback ?? "")}`)
         : a.kind === "treasury" ? (a.ok ? `Pool: sold ${naira(BigInt(d.sold ?? 0))} for ${dollars(BigInt(d.bought ?? 0))} on Textile FX, kept ₦3,000 for loans` : `Pool: held ${naira(BigInt(d.sold ?? 0))} in naira (${esc(a.reason ?? "")})`)
         : a.kind === "x402_open" ? "Opened the loan a Self agent paid security for over x402"
+        : a.kind === "agent_limit" ? (() => { const d = JSON.parse(a.detail ?? "{}"); return `A person set their agent Self #${d.agentId}: ${d.blocked ? "blocked" : d.cap ? `at most ₦${Number(d.cap).toLocaleString("en-US")} open` : "no limit of its own"} (signed with their wallet)`; })()
         : a.kind === "x402_repay" ? "Recorded the agent's x402 repayment: loan closed, security back to the agent"
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
