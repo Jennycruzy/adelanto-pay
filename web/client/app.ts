@@ -27,6 +27,16 @@ type Terms = { principal: string; fee: string; debt: string; security: string; f
 
 const EXPLORER = "https://celo.blockscout.com";
 const eth = (window as any).ethereum;
+const CELO_CHAIN = {
+  chainId: "0xa4ec",
+  chainName: "Celo",
+  nativeCurrency: { name: "CELO", symbol: "CELO", decimals: 18 },
+  rpcUrls: ["https://forno.celo.org"],
+  blockExplorerUrls: ["https://celo.blockscout.com"],
+};
+/** Phones without a wallet in the page: open this site inside the MetaMask app instead. */
+const METAMASK_LINK = `https://metamask.app.link/dapp/${location.host}${location.pathname}`;
+const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
 
 // Four JSON-RPC calls are all the page needs; a full client would triple the download.
 let rpcId = 0;
@@ -43,6 +53,12 @@ async function rpc<T>(method: string, params: unknown[]): Promise<T> {
 const pub = {
   async estimateGas(a: { account: Address; to: Address; data: Hex }) {
     return BigInt(await rpc<string>("eth_estimateGas", [{ from: a.account, to: a.to, data: a.data }]));
+  },
+  async celo(who: Address) {
+    return BigInt(await rpc<string>("eth_getBalance", [who, "latest"]));
+  },
+  async gasPrice() {
+    return BigInt(await rpc<string>("eth_gasPrice", []));
   },
   async allowance(token: Address, owner: Address, spender: Address) {
     const data = encodeFunctionData({ abi: erc20Abi, functionName: "allowance", args: [owner, spender] });
@@ -131,9 +147,17 @@ async function connect(): Promise<Address> {
   const chainId = Number(await eth.request({ method: "eth_chainId" }));
   if (chainId !== 42220) {
     try {
-      await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0xa4ec" }] });
-    } catch {
-      throw new Error("Switch your wallet to Celo and try again.");
+      await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CELO_CHAIN.chainId }] });
+    } catch (e: any) {
+      if (isRejection(e)) throw new Error("Celo is needed: approve the network switch in your wallet and try again.");
+      // MetaMask and most wallets do not have Celo until it is added (error 4902).
+      try {
+        await eth.request({ method: "wallet_addEthereumChain", params: [CELO_CHAIN] });
+        if (Number(await eth.request({ method: "eth_chainId" })) !== 42220)
+          await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CELO_CHAIN.chainId }] });
+      } catch (e2: any) {
+        throw new Error(isRejection(e2) ? "Celo is needed: approve adding Celo in your wallet and try again." : "Add the Celo network to your wallet and try again.");
+      }
     }
   }
   account = getAddress(accounts[0]);
@@ -165,7 +189,7 @@ function renderMe() {
   countTo($("cngn"), units(me.cngn), fmtNaira2);
   countTo($("available"), units(me.available), fmtNaira);
   $("rate").textContent = cfg.rate ? `${perDollar(cfg.rate.rate)} · ${cfg.rate.venue === "textile" ? "Textile FX" : "Uniswap"}` : "unavailable";
-  $("cngn-note").textContent = BigInt(me.cngn) > 0n ? "MiniPay lists dollars only, so your naira (cNGN) shows here." : "";
+  $("cngn-note").textContent = BigInt(me.cngn) > 0n && eth?.isMiniPay ? "MiniPay lists dollars only, so your naira (cNGN) shows here." : "";
   const max = BigInt(me.available) < BigInt(cfg.limits.maxLoan) ? BigInt(me.available) : BigInt(cfg.limits.maxLoan);
   $("amount-note").textContent =
     max >= BigInt(cfg.limits.minLoan)
@@ -300,6 +324,13 @@ async function review(ev: Event) {
   if (BigInt(terms.principal) > BigInt(me.available)) return alert(`You can borrow up to ${naira(BigInt(me.available))} right now.`);
   if (BigInt(me.usdt) < BigInt(terms.security))
     return alert(`This loan needs ${dollars(BigInt(terms.security))} of USDT as security. You have ${dollars(BigInt(me.usdt))}.`);
+  // Outside MiniPay the network fee is paid in CELO: check there is enough before anything is signed.
+  if (!eth?.isMiniPay && account) {
+    const [celo, price] = await Promise.all([pub.celo(account), pub.gasPrice()]).catch(() => [0n, 0n]);
+    const need = price * 450_000n; // allow + ask for the loan, with room
+    if (price > 0n && celo < need)
+      return alert(`Your wallet pays Celo network fees in CELO. You need about ${(Number(need) / 1e18).toFixed(2)} CELO (under 1 US cent) and have ${(Number(celo) / 1e18).toFixed(3)}.`);
+  }
   pending = { terms, recipient };
   const p = BigInt(terms.principal);
   $("review-lines").innerHTML = [
@@ -511,6 +542,13 @@ function resetPay() {
 // ---------------------------------------------------------------- start
 
 async function start() {
+  if (!eth) {
+    if (isPhone) {
+      location.href = METAMASK_LINK;
+      return;
+    }
+    return say("connect-status", "No wallet in this browser. Install MetaMask (or open this page in MiniPay), then tap Connect wallet again.", "bad");
+  }
   try {
     await connect();
     $("who-text").textContent = short(account!);
@@ -561,6 +599,7 @@ $("calc-amount").addEventListener("input", () => {
 $("amount").addEventListener("input", previewAmount);
 $("days").addEventListener("change", previewAmount);
 if (!eth?.isMiniPay) landing();
+if (!eth && isPhone) $("connect-btn").textContent = "Open in MetaMask";
 // Rates move: refresh the numbers every 30 s while the page is open.
 setInterval(() => (account ? refresh().catch(() => {}) : landing()), 30_000);
 
