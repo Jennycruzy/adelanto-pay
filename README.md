@@ -53,12 +53,12 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 
 | | |
 |---|---|
-| Agent (ERC-8004, Celo) | [#10212](https://8004scan.io/agents/celo/10212) in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, [registration tx](https://celoscan.io/tx/0xcbeac200ac2402d1fb7c10efbc831e76732dd1d8b6f6e0e06d1317470d3f53c0) |
+| Agent (ERC-8004, Celo) | [#10212](https://8004scan.io/agents/celo/10212) in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, [registration tx](https://celo.blockscout.com/tx/0xcbeac200ac2402d1fb7c10efbc831e76732dd1d8b6f6e0e06d1317470d3f53c0) |
 | LoanBook contract | [`0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5`](https://celo.blockscout.com/address/0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5) (Sourcify exact match), loans from #101 |
 | Earlier LoanBook | [`0xBA4A810B355186720Df9e26b284849050B50dEc2`](https://celo.blockscout.com/address/0xBA4A810B355186720Df9e26b284849050B50dEc2) (source verified), loans #1–#100 |
 | x402 PayTo | the lending pool `0xc6972969D87914DB0a2B5533b9f948dC5a139518`, USD₮ on Celo (`eip155:42220`), facilitator `https://api.x402.celo.org` |
 | Self Agent ID registry | [`0xaC3DF9ABf80d0F5c020C06B04Cced27763355944`](https://celo.blockscout.com/address/0xaC3DF9ABf80d0F5c020C06B04Cced27763355944) |
-| Agent wallet (Altana, lending pool) | [`0xc6972969D87914DB0a2B5533b9f948dC5a139518`](https://celoscan.io/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518) |
+| Agent wallet (Altana, lending pool) | [`0xc6972969D87914DB0a2B5533b9f948dC5a139518`](https://celo.blockscout.com/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518) |
 
 ## How it runs
 
@@ -95,7 +95,7 @@ How Self Agent ID decides:
 
 | | Rule | Code |
 |---|---|---|
-| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening; anything else gets `401` with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
+| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening. No Self Agent ID or a failed proof gets `401`, a failed sanctions screen `403`, each with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
 | Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:168`](web/agents.ts#L168), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
 | Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:175`](web/agents.ts#L175), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
 | Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, signed with their wallet. A blocked agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |
