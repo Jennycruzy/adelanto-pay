@@ -1,6 +1,7 @@
 // Lender's own commands. Runs with the lender's admin key; the agent never has it.
 //   node agent/src/lender.ts status
 //   node agent/src/lender.ts send-celo <to> <amount>
+//   node agent/src/lender.ts send-usdt <to> <amount>
 //   node agent/src/lender.ts approve-cngn <amount>     let LoanBook pay recipients from the pool's cNGN
 //   node agent/src/lender.ts approve-usdt <amount>     let LoanBook hold the security agents paid the pool over x402
 //   node agent/src/lender.ts seed <usdt> [--go]        USDT -> cNGN for the pool through Textile (dry run without --go)
@@ -48,6 +49,14 @@ async function main() {
       const value = parseEther(args[1]);
       const r = await altana.execute({ wallet, signer: admin, calls: [{ to, value, data: "0x" }] });
       console.log(json({ status: r.status, transactionHash: r.transactionHash }));
+      return;
+    }
+    case "send-usdt": {
+      const to = getAddress(args[0]) as Address;
+      const amount = parseUnits(args[1], DECIMALS.USDT);
+      const data = encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [to, amount] });
+      const r = await altana.execute({ wallet, signer: admin, calls: [{ to: TOKENS.USDT, value: 0n, data }] });
+      console.log(json({ status: r.status, transactionHash: r.transactionHash, to, usdt: formatUnits(await balanceOf(TOKENS.USDT, to), DECIMALS.USDT) }));
       return;
     }
     case "approve-cngn":
