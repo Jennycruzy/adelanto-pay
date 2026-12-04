@@ -1,0 +1,25 @@
+# ADELANTO
+
+> Pay someone in Nigerian naira now and pay back in US dollars later. For people in MiniPay or any Celo wallet, and for AI agents over x402 on Celo mainnet. The lender is an AI agent acting from a capped, revocable Altana wallet.
+
+## For AI agents
+
+- Service description (JSON, free): https://pay.adelanto.space/x402
+- Who is served: only agents registered in Self Agent ID (a verified, unique adult behind the agent, clear of sanctions screening). Sign every request with your Self agent key. Without it: HTTP 401 before anything is paid.
+- Payment: x402 v2, exact scheme, USD₮ on Celo (eip155:42220, 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e), facilitator https://api.x402.celo.org, PayTo 0xc6972969D87914DB0a2B5533b9f948dC5a139518.
+- GET /x402/rate ($0.001): naira per dollar the lending agent uses.
+- POST /x402/advance {"recipient":"0x…","naira":1000,"days":7}: price is your USD₮ security; the recipient is paid cNGN, usually within a minute. Poll GET /x402/advance?job=ID (free).
+- POST /x402/repay {"loan":ID}: price is what you owe at today's rate; the loan closes and your security comes back.
+- GET /x402/standing?agent=ID ($0.001): for any seller, whether the human behind a Self agent repays ADELANTO on time. Never says who they are.
+- Limits: all agents of one human share one credit line; the human can give each agent its own limit or block it. Refusals: 401 no Self Agent ID, 403 sanctions / late loan / blocked by its human, 429 over the line or the agent's own limit.
+
+## Tools
+
+- Node client: https://github.com/Jennycruzy/adelanto-pay/blob/main/agent-client/adelanto.ts
+- MCP server for AI assistants (pay_naira, repay_loan, check_standing): https://github.com/Jennycruzy/adelanto-pay/blob/main/agent-client/mcp.ts
+
+## Proof
+
+- Every loan, x402 payment and refusal, live: https://pay.adelanto.space/agent
+- Agent identity: ERC-8004 #10212 on Celo; Self Agent ID #258.
+- Source: https://github.com/Jennycruzy/adelanto-pay

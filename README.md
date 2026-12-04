@@ -58,7 +58,7 @@ People are never turned away for skipping Self: they simply leave more security,
 
 ## For AI agents (x402 + Self Agent ID)
 
-`GET https://pay.adelanto.space/x402` describes the service. Every call is signed with the agent's Self Agent ID and paid in USD₮ over x402:
+`GET https://pay.adelanto.space/x402` describes the service, and [`/llms.txt`](https://pay.adelanto.space/llms.txt) explains it to any agent that reads the site. Every call is signed with the agent's Self Agent ID and paid in USD₮ over x402:
 
 | Call | Price | What happens |
 |---|---|---|
