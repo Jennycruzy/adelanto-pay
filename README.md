@@ -126,6 +126,10 @@ One tap in "My AI agents" stops **every** AI agent a person owns, with one free 
 
 Code: [`web/myAgents.ts:105`](web/myAgents.ts#L105) (signed stop and resume), [`web/myAgents.ts:162`](web/myAgents.ts#L162) (kept per person), checked at [`web/agents.ts:166`](web/agents.ts#L166). Tests: [`web/myAgents.test.ts:51`](web/myAgents.test.ts#L51).
 
+### A real errand by an AI assistant
+
+On 5 Dec 2026 the team member's AI assistant, signing as Self agent #261 through the MCP tool `pay_naira`, paid their painter Melinda ₦2,000 in her MiniPay, owed for her work. The assistant paid $0.43 of security over x402 ([0x562a4a27…](https://celo.blockscout.com/tx/0x562a4a27cb85152d7204b74b3f0dd8c75d26dbb2f7a30605e9afefd0c78d284c)); the lending agent opened loan #102 ([0xfc127ba3…](https://celo.blockscout.com/tx/0xfc127ba33dc05a463d87a76f6c29b1a7a8c422f09e0f319746f80fa74dd9ec8d)), bought the naira on Textile FX ([0x08736b0c…](https://celo.blockscout.com/tx/0x08736b0c7b94da83ea67058b0be0ea950d90b41e2a3307ced9f977b2411f0fb0)) and paid her ₦2,000 cNGN ([0xcd97b115…](https://celo.blockscout.com/tx/0xcd97b1154e28ec38cd5100aab540d95dc502f8beb9f5ee0534342bca3196ccf2)), 36 s after the security. ₦2,030 is due in 7 days, repaid in USD₮ with `repay_loan`.
+
 **Try it in 10 seconds, no wallet needed:** an agent without a Self Agent ID is turned away before it can pay anything.
 
 ```bash
