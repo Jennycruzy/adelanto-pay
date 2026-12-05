@@ -20,6 +20,13 @@
   </header>
 
   <!-- Landing: what it does, and a working loan calculator on live rates. -->
+  <section id="paid-card" class="card paid hidden" aria-live="polite">
+    <div class="muted">You've been paid</div>
+    <div class="balance" id="paid-amount">–</div>
+    <p id="paid-text"></p>
+    <p class="note" id="paid-note">MiniPay shows dollar coins only, so naira (cNGN) does not appear in its balance. It is safe in your wallet. Connect here to see it, keep it, or turn it into dollars that show in MiniPay.</p>
+  </section>
+
   <section id="connect">
     <div class="hero-text">
     <h1 class="rise">Pay in naira now. Keep your dollars.</h1>
@@ -68,6 +75,11 @@
       <div class="row"><span>You can borrow now</span><span id="available">–</span></div>
       <div class="row"><span>Today's rate</span><span id="rate">–</span></div>
       <p class="note" id="cngn-note"></p>
+      <div id="to-dollars" class="to-dollars hidden">
+        <p id="to-dollars-text">Turn your naira into dollars (USD₮) on Textile FX. They then show in your MiniPay balance.</p>
+        <button id="to-dollars-btn" class="secondary">Turn my naira into dollars</button>
+        <p class="status" id="to-dollars-status"></p>
+      </div>
     </div>
 
     <div id="self-card" class="card soft rise d1 hidden">
@@ -133,6 +145,11 @@
           <div class="big" id="landed-amount">₦0</div>
           <p id="landed-to"></p>
           <span class="kept" id="landed-kept"></span>
+          <div class="share hidden" id="landed-share">
+            <p>MiniPay shows dollar coins only, so send them this link: it shows the naira and lets them keep it or turn it into dollars.</p>
+            <button id="share-btn" class="secondary">Send them the link</button>
+            <p class="status" id="share-status"></p>
+          </div>
         </div>
         <ol class="agent-lines" id="agent-lines"></ol>
         <button id="again-btn" class="secondary hidden">Pay someone else</button>

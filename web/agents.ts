@@ -222,7 +222,7 @@ function advanceStatus(db: Db, url: URL): Reply {
       state: loan?.status ?? j.state, // paid -> sent -> requested -> active (recipient paid) -> closed
       paid: j.pay_tx,
       opened: j.result_tx,
-      loan: loan && { id: loan.id, status: loan.status, paidTx: loan.paid_tx, dueAt: loan.due_at, owe: (Number(loan.principal) + Number(loan.fee) - Number(loan.repaid)) / 1e6, reason: loan.reason },
+      loan: loan && { id: loan.id, status: loan.status, paidTx: loan.paid_tx, dueAt: loan.due_at, owe: (Number(loan.principal) + Number(loan.fee) - Number(loan.repaid)) / 1e6, reason: loan.reason, recipientLink: loan.paid_tx ? `${PUBLIC_URL}/paid/${loan.id}` : null },
       steps: actions.map((a) => ({ at: a.at, kind: a.kind, ok: !!a.ok, tx: a.tx, reason: a.reason })),
       reason: j.reason,
     },

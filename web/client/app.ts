@@ -269,6 +269,8 @@ async function refresh() {
   for (const id of me.rated ?? []) rated.add(id);
   renderMe();
   renderSelf();
+  renderToDollars();
+  renderPaidForMe();
 }
 
 // ---------------------------------------------------------------- Verify with Self
@@ -729,7 +731,26 @@ function landed(l: Loan, terms: Terms, secs: number) {
   $("landed-to").innerHTML = `reached ${short(l.recipient)} in ${took} seconds`;
   const notSold = Number(terms.principal) / Number(terms.rate);
   $("landed-kept").textContent = `You kept ${fmtDollars(notSold)} in dollars instead of selling it`;
+  const link = `${location.origin}/paid/${l.id}`;
+  $("landed-share").classList.remove("hidden");
+  ($("share-btn") as HTMLButtonElement).onclick = () => shareLink(link, naira(BigInt(l.principal)));
   setTimeout(() => $("landed").scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" }), 300);
+}
+
+/** The recipient's link: shared through the phone's share sheet (WhatsApp, SMS), or copied. */
+async function shareLink(link: string, amount: string) {
+  const text = `I paid you ${amount} in naira through ADELANTO. Open this to see it and keep it or turn it into dollars in MiniPay:`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "You've been paid", text, url: link });
+      return say("share-status", "Sent.", "ok");
+    }
+    await navigator.clipboard.writeText(`${text} ${link}`);
+    say("share-status", `Copied: ${esc(link)}`, "ok");
+  } catch (e: any) {
+    if (e?.name === "AbortError") return say("share-status", "");
+    say("share-status", `Send them this link: ${esc(link)}`);
+  }
 }
 
 /** After an answer: the review gives way to one button that starts a new payment. */
@@ -749,8 +770,102 @@ function resetPay() {
   $("agent").querySelector(".agent-id b")!.textContent = "The agent is on it";
   $("agent-progress").style.width = "0";
   $("again-btn").classList.add("hidden");
+  $("landed-share").classList.add("hidden");
+  say("share-status", "");
   $("agent-lines").innerHTML = "";
   say("pay-status", "");
+}
+
+// ---------------------------------------------------------------- the recipient's side
+
+type Paid = { loan: number; naira: string; recipient: string; from: string; paidTx: string; paidAt: number | null };
+let paid: Paid | null = null;
+const PAID_PATH = location.pathname.match(/^\/paid\/(\d+)$/);
+
+/** A "You've been paid" link (/paid/ID) shows that payment first, before and after connecting. */
+async function loadPaid() {
+  if (!PAID_PATH) return;
+  paid = await api<Paid>(`/api/paid/${PAID_PATH[1]}`).catch(() => null);
+  if (!paid) return;
+  $("paid-card").classList.remove("hidden");
+  $("paid-amount").textContent = naira(BigInt(paid.naira));
+  const when = paid.paidAt ? new Date(paid.paidAt * 1000).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" }) : "";
+  $("paid-text").innerHTML = `Paid in naira (cNGN) to wallet <b>${short(paid.recipient)}</b>${when ? ` on ${esc(when)}` : ""} through ADELANTO, loan #${paid.loan}. ${txLink(paid.paidTx, "See it on Celo")}.`;
+  renderPaidForMe();
+}
+
+function renderPaidForMe() {
+  if (!paid || !account) return;
+  const mine = account.toLowerCase() === paid.recipient.toLowerCase();
+  $("paid-note").textContent = mine
+    ? "This is your wallet. Your naira shows below; MiniPay lists dollar coins only. Keep it as naira, or turn it into dollars and it shows in your MiniPay balance."
+    : `This payment went to ${short(paid.recipient)}, not to the wallet connected here (${short(account)}).`;
+}
+
+function renderToDollars() {
+  if (!me) return;
+  const has = BigInt(me.cngn) >= 100n * 1_000_000n;
+  $("to-dollars").classList.toggle("hidden", !has);
+  if (has) $("to-dollars-text").textContent = `Turn your ${naira(BigInt(me.cngn))} into dollars (USD₮) on Textile FX. They then show in your MiniPay balance.`;
+}
+
+/** The recipient's own Textile FX swap, cNGN to USD₮: their wallet signs and sends it, we never hold it. */
+async function sendOwn(tx: { to: Address; data: Hex }, allowed: Address[], step: string): Promise<Hex> {
+  if (!allowed.map((a) => a.toLowerCase()).includes(tx.to.toLowerCase())) throw new Error("unexpected destination");
+  const from = account ?? (await connect());
+  const est = await pub.estimateGas({ account: from, to: tx.to, data: tx.data });
+  const gas = (est * 125n) / 100n + 80_000n;
+  say("to-dollars-status", `${step}: confirm in your wallet…`);
+  const hash: Hex = await eth.request({ method: "eth_sendTransaction", params: [{ from, to: tx.to, data: tx.data, gas: `0x${gas.toString(16)}` }] });
+  say("to-dollars-status", `${step}: waiting for Celo…`);
+  const receipt = await pub.waitForTransactionReceipt({ hash, timeout: 120_000 });
+  if (receipt.status !== "success") throw new Error(`${step} failed on chain (${txLink(hash)})`);
+  return hash;
+}
+
+async function takerProof() {
+  const nonce = ("0x" + Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")) as Hex;
+  const issuedAt = Date.now();
+  const typed = {
+    types: {
+      EIP712Domain: [{ name: "name", type: "string" }, { name: "version", type: "string" }, { name: "chainId", type: "uint256" }],
+      TakerControl: [{ name: "taker", type: "address" }, { name: "chainId", type: "uint256" }, { name: "nonce", type: "bytes32" }, { name: "issuedAt", type: "uint256" }],
+    },
+    domain: { name: "Textile Taker Control", version: "1", chainId: 42220 },
+    primaryType: "TakerControl",
+    message: { taker: account, chainId: 42220, nonce, issuedAt },
+  };
+  say("to-dollars-status", "Textile FX asks you to confirm this wallet is yours: sign in your wallet. It costs nothing.");
+  const signature: Hex = await eth.request({ method: "eth_signTypedData_v4", params: [account, JSON.stringify(typed)] });
+  return { nonce, issuedAt, signature };
+}
+
+async function toDollars() {
+  if (!account) return;
+  const btn = $("to-dollars-btn") as HTMLButtonElement;
+  btn.disabled = true;
+  try {
+    say("to-dollars-status", "Asking Textile FX for a price…");
+    const ask = (proof?: unknown) =>
+      fetch("/api/to-dollars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ taker: account, takerProof: proof }) });
+    let r = await ask();
+    let q = await r.json();
+    if (r.status === 401 && q.needProof) {
+      r = await ask(await takerProof());
+      q = await r.json();
+    }
+    if (!r.ok) throw new Error(q.reason ?? q.error ?? `HTTP ${r.status}`);
+    say("to-dollars-status", `Textile FX: ${naira(BigInt(q.sellAmount))} for ${dollars(BigInt(q.buyAmount))} USD₮.`);
+    if (q.approval) await sendOwn(q.approval, [q.approval.to], "Allow the swap");
+    const hash = await sendOwn(q.swap, [q.swap.to], "Swap on Textile FX");
+    await fetch("/api/to-dollars/done", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ taker: account, tx: hash }) }).catch(() => {});
+    say("to-dollars-status", `Done: ${dollars(BigInt(q.buyAmount))} USD₮ is in your wallet and shows in MiniPay. ${txLink(hash)}`, "ok");
+  } catch (e: any) {
+    say("to-dollars-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
+  } finally {
+    btn.disabled = false;
+    await refresh().catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------- start
@@ -818,6 +933,8 @@ if (!eth && isPhone) $("connect-btn").textContent = "Open in MetaMask";
 setInterval(() => (account ? refresh().catch(() => {}) : landing()), 30_000);
 
 $("connect-btn").addEventListener("click", start);
+$("to-dollars-btn").addEventListener("click", toDollars);
+loadPaid();
 $("self-btn").addEventListener("click", verifySelf);
 $("pay-form").addEventListener("submit", review);
 $("confirm-btn").addEventListener("click", confirmPay);

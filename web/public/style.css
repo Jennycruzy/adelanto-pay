@@ -339,3 +339,10 @@ tr:target td { background: var(--lime-2); }
 .rate-agent .star:hover { transform: scale(1.2); }
 .rate-agent .star:disabled { cursor: wait; opacity: 0.6; }
 .rate-agent .note { flex-basis: 100%; }
+.paid { margin: 12px 0 20px; border: 2px solid var(--forest); }
+.paid .balance { margin: 4px 0 8px; }
+.to-dollars { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(255,255,255,.18); }
+.to-dollars p { margin: 0 0 8px; font-size: 14px; }
+.to-dollars button { width: 100%; }
+.share { margin-top: 14px; }
+.share p { font-size: 14px; margin: 0 0 8px; }

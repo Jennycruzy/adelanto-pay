@@ -23,3 +23,4 @@
 - Every loan, x402 payment and refusal, live: https://pay.adelanto.space/agent
 - Agent identity: ERC-8004 #10212 on Celo; Self Agent ID #258.
 - Source: https://github.com/Jennycruzy/adelanto-pay
+- After paying: the answer includes loan.recipientLink (https://pay.adelanto.space/paid/<loan>). Give it to the person you paid: MiniPay shows dollar coins only, and the page shows them the naira and lets them turn it into USD₮ with one tap.

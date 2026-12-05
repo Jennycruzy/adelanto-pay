@@ -36,7 +36,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: "pay_naira",
-    description: "Pay someone in naira (cNGN on Celo) now. You pay only the security in USD₮ over x402; the naira is lent and you repay later with repay_loan. Waits until the person is paid and returns the loan and transactions.",
+    description: "Pay someone in naira (cNGN on Celo) now. You pay only the security in USD₮ over x402; the naira is lent and you repay later with repay_loan. Waits until the person is paid and returns the loan, the transactions and loan.recipientLink: give that link to the person paid, since MiniPay shows dollar coins only; it shows them the naira and lets them turn it into dollars.",
     inputSchema: obj({ recipient, naira: nairaArg, days }, ["recipient", "naira"]),
     async run(a) {
       const r = await need().advance(a);

@@ -39,8 +39,9 @@ export type FirmQuote = {
 
 const ALTANA_CODE = "altana";
 
-/** Replace whatever tag `data` ends with by one tag holding its codes plus ours (and Altana's). */
-export function withOurTag(data: Hex): Hex {
+/** Replace whatever tag `data` ends with by one tag holding its codes plus ours (and Altana's when the
+ *  lending pool's Altana key sends it; a recipient's own swap carries only ours). */
+export function withOurTag(data: Hex, viaAltana = true): Hex {
   const parsed = fromDataSuffix(data);
   let body = data;
   let codes: string[] = [];
@@ -49,7 +50,7 @@ export function withOurTag(data: Hex): Hex {
     body = slice(data, 0, size(data) - suffixLen);
     codes = [...parsed.codes];
   }
-  for (const c of [ALTANA_CODE, TAG]) if (!codes.includes(c)) codes.push(c);
+  for (const c of viaAltana ? [ALTANA_CODE, TAG] : [TAG]) if (!codes.includes(c)) codes.push(c);
   return concat([body, toDataSuffix(codes) as Hex]);
 }
 
@@ -90,4 +91,19 @@ export async function firmQuote(
   );
   if (r.status !== 200 || !r.json?.data?.transactions?.swap) return { ok: false, status: r.status, error: r.json?.error ?? r.json };
   return { ok: true, quote: r.json.data as FirmQuote };
+}
+
+export type TakerProof = { nonce: Hex; issuedAt: number; signature: Hex };
+
+/** Firm quote for someone else's wallet (a recipient turning naira into dollars). Textile may ask that
+ *  wallet to prove control first (EIP-712 TakerControl), which only the wallet itself can sign. */
+export async function firmQuoteForTaker(taker: Address, sellToken: Address, buyToken: Address, sellAmount: bigint, takerProof?: TakerProof) {
+  const r = await post(
+    "/rfq/request",
+    { chainId: CELO_CHAIN_ID, sellToken, buyToken, sellAmount: sellAmount.toString(), taker, ...(takerProof ? { takerProof } : {}) },
+    textileApiKey(),
+  );
+  if (r.status === 200 && r.json?.data?.transactions?.swap) return { ok: true as const, quote: r.json.data as FirmQuote };
+  const needProof = r.status === 401 && r.json?.error?.details?.reason === "proof_of_control_required";
+  return { ok: false as const, status: r.status, needProof, error: r.json?.error ?? r.json };
 }

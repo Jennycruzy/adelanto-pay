@@ -50,6 +50,15 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 | **Stop all my agents**: the human stopped every agent at once | `403 person_stopped_agents` for every agent of that person, including agents registered with Self after the stop; repaying stays open | [`web/myAgents.ts:162`](web/myAgents.ts#L162), checked at [`web/agents.ts:166`](web/agents.ts#L166) |
 | A late loan anywhere on the person's record | `403` on every agent | [`web/agents.ts:165`](web/agents.ts#L165) |
 
+## The person who gets paid
+
+Every payment arrives in naira (cNGN), because the person is owed naira. MiniPay shows dollar coins only, so the naira is safe in the recipient's wallet but not in MiniPay's balance. ADELANTO closes that gap without changing what is paid:
+
+- **A "You've been paid" link.** When a payment lands, the payer gets a link to send the recipient (WhatsApp, SMS): `pay.adelanto.space/paid/<loan>`. It opens in MiniPay or any browser and shows the amount, the wallet paid, the time and the transaction on Celo. Example: [pay.adelanto.space/paid/102](https://pay.adelanto.space/paid/102). AI agents get the same link back from `pay_naira` and `/x402/advance` (`loan.recipientLink`), so an assistant can pass it on.
+- **Keep it, or turn it into dollars.** Connected in MiniPay, the recipient sees their naira and can turn it into USD₮ with one tap: a firm Textile FX quote to their own wallet, an approval and the swap, both carrying our attribution tag. The dollars then show in their MiniPay balance. Their wallet signs and sends; ADELANTO never holds their money. For ₦2,000 on 5 Dec, Textile FX quoted $1.38.
+
+Code: [`web/toDollars.ts:20`](web/toDollars.ts#L20) (the page), [`web/toDollars.ts:33`](web/toDollars.ts#L33) (the tagged Textile FX quote for the recipient's wallet). Tests: [`web/toDollars.test.ts`](web/toDollars.test.ts).
+
 ## Onchain identity
 
 | | |
@@ -78,6 +87,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 | `agent-client/mcp.ts` | The same as tools for an AI assistant (MCP): pay naira, repay, check standing |
 | `web/selfVerify.ts` | "Verify with Self" in the app: a wallet joins its person's record after it signs a link |
 | `web/myAgents.ts` | "My AI agents" in the app: a person's Self agents, each with its own limit or blocked, and Stop all my agents |
+| `web/toDollars.ts` | The recipient's side: the "You've been paid" page and their own Textile FX swap from naira to dollars |
 | `ops/systemd/` | The two services on the server |
 
 ## For AI agents (x402 + Self Agent ID)
