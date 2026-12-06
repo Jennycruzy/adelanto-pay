@@ -59,3 +59,16 @@ test("agent section: alive, today's limit use from the wallet, and ratings that 
 test("the proof page includes the key section", () => {
   assert.match(proofPage(fresh()), /The agent's key/);
 });
+
+test("a recipient's own conversion reads as a sentence tied to the loan that paid them", () => {
+  const db = fresh();
+  db.prepare(`INSERT INTO loans (id, borrower, recipient, principal, fee, security, floor_rate, term, status, requested_at, requested_tx, due_at, ended_at, paid_at, paid_tx)
+     VALUES (102, '0xa', '0xbfe63a9fa15efb058328fee16addd21f325e6af5', '2000000000', '0', '0', '0', 7, 'active', 0, '0x', 0, NULL, 1, '0xcd97')`).run();
+  logAction(db, { kind: "recipient_to_dollars", ok: true, tx: "0x4ead", detail: { taker: "0xBfE63A9FA15Efb058328fEe16adDd21f325E6Af5" } });
+  logAction(db, { kind: "recipient_to_dollars", ok: true, tx: "0x4eae", detail: { taker: "0xBfE63A9FA15Efb058328fEe16adDd21f325E6Af5", sold: "2000000000", bought: "1370953" } });
+  const html = proofPage(db);
+  assert.match(html, /The person paid in loan #102 turned their naira into USD₮ on Textile FX, from their own wallet/);
+  assert.match(html, /turned their naira: ₦2,000(\.00)? into \$1\.37 USD₮/);
+  assert.match(html, /<td>Recipient<\/td>/);
+  assert.doesNotMatch(html, />recipient_to_dollars</);
+});

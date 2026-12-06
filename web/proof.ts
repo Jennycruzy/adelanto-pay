@@ -152,9 +152,14 @@ export function proofPage(db: Db, facts: Facts = {}): string {
         : a.kind === "x402_open" ? "Opened the loan a Self agent paid security for over x402"
         : a.kind === "agent_limit" ? (() => { const d = JSON.parse(a.detail ?? "{}"); return `A person set their agent Self #${d.agentId}: ${d.blocked ? "blocked" : d.cap ? `at most ₦${Number(d.cap).toLocaleString("en-US")} open` : "no limit of its own"} (signed with their wallet)`; })()
         : a.kind === "x402_repay" ? "Recorded the agent's x402 repayment: loan closed, security back to the agent"
+        : a.kind === "recipient_to_dollars" ? (() => {
+            const l = loans.find((x) => x.paid_tx && x.recipient.toLowerCase() === String(d.taker ?? "").toLowerCase());
+            const amounts = d.sold && d.bought ? `: ${naira(BigInt(d.sold))} into ${dollars(BigInt(d.bought))} USD₮` : " into USD₮";
+            return `${l ? `The person paid in loan #${l.id}` : "A person paid"} turned their naira${amounts} on Textile FX, from their own wallet`;
+          })()
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
-      return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : "Pool"}</td><td>${what}</td>
+      return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : a.kind === "recipient_to_dollars" ? "Recipient" : "Pool"}</td><td>${what}</td>
         <td>${a.ok ? "Done" : a.kind === "treasury" ? "Kept in naira, tried again later" : a.kind === "convert" ? "Paid from naira on hand" : a.kind === "collect" ? `Nothing taken${a.reason ? `: ${esc(a.reason)}` : ""}` : `Not done${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
         <td class="num">${rateText(d.rate)}${d.venue ? ` <span class="muted">${esc(d.venue)}</span>` : ""}</td><td>${tx(a.tx)}</td></tr>`;
     })

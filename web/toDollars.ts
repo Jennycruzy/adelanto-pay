@@ -90,7 +90,9 @@ export async function toDollarsDone(db: Db, body: { taker?: string; tx?: string 
   if (!body.tx || !isHash(body.tx)) throw bad("tx");
   const r = await chainClient.getTransactionReceipt({ hash: body.tx as Hex });
   if (r.status !== "success" || r.from.toLowerCase() !== body.taker.toLowerCase()) throw bad("not a successful transaction from this wallet", 409);
+  const q = lastQuote.get(getAddress(body.taker));
   lastQuote.delete(getAddress(body.taker));
-  logAction(db, { kind: "recipient_to_dollars", ok: true, tx: body.tx, detail: { taker: getAddress(body.taker) } });
+  const amounts = q ? { sold: q.quote.sellAmount, bought: q.quote.buyAmount } : {};
+  logAction(db, { kind: "recipient_to_dollars", ok: true, tx: body.tx, detail: { taker: getAddress(body.taker), ...amounts } });
   return { ok: true };
 }
