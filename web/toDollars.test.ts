@@ -4,7 +4,7 @@ import { fromDataSuffix } from "@celo/attribution-tags";
 import { openDb } from "../agent/src/db.ts";
 import { withOurTag } from "../agent/src/textile.ts";
 import { TAG } from "../shared/tag.ts";
-import { paidView, toDollarsDone, toDollarsQuote } from "./toDollars.ts";
+import { paidView, quoteFor, toDollarsDone, toDollarsQuote, whenMs } from "./toDollars.ts";
 
 function db() {
   const d = openDb(":memory:");
@@ -40,4 +40,42 @@ test("a recipient's own swap carries our tag but not Altana's: Altana is only th
 test("the conversion endpoints check what they are given before touching the chain", async () => {
   await assert.rejects(toDollarsQuote({ taker: "nope" }), /taker/);
   await assert.rejects(toDollarsDone(db(), { taker: "0xBfE63A9FA15Efb058328fEe16adDd21f325E6Af5", tx: "0x12" }), /tx/);
+});
+
+const fakeQuote = (sell: bigint, expiresAt: string) => ({
+  rfqId: "rfq_1", status: "firm",
+  quote: { sellAmount: sell.toString(), buyAmount: "1370953", feeAmount: "0", takerPays: "0", rateRay: "0", expiresAt, reactor: "0x0000000000000000000000000000000000000001", taker: "0x0000000000000000000000000000000000000002" },
+  transactions: { swap: { to: "0x0000000000000000000000000000000000000001", data: "0x12345678", value: "0", chainId: 42220 } },
+}) as any;
+
+test("a second tap gets the same firm quote back while it is still good, instead of a held-funds failure", async () => {
+  const taker = "0x00000000000000000000000000000000000000a1" as const;
+  const now = Date.parse("2026-12-06T07:00:00Z");
+  let asked = 0;
+  const get = (async () => { asked++; return { ok: true as const, quote: fakeQuote(2_000_000_000n, "2026-12-06T07:02:00Z") }; }) as any;
+  const a = await quoteFor(taker, 2_000_000_000n, undefined, now, get);
+  const b = await quoteFor(taker, 2_000_000_000n, undefined, now + 60_000, get);
+  assert.equal(a.status, 200);
+  assert.equal(b.status, 200);
+  assert.equal(asked, 1, "Textile is asked once");
+  await quoteFor(taker, 2_000_000_000n, undefined, now + 110_000, get); // under 20 s left: ask again
+  assert.equal(asked, 2);
+  await quoteFor(taker, 1_000_000_000n, undefined, now, get); // a different amount: ask again
+  assert.equal(asked, 3);
+});
+
+test("naira held by an earlier quote we do not have says how long to wait, not 'no price'", async () => {
+  const now = Date.parse("2026-12-06T07:00:00Z");
+  const get = (async () => ({ ok: false as const, status: 400, needProof: false, error: { details: { reason: "insufficient_funds", required: "2000000000", available: "2000000000", committed: "2000000000", reservedUntil: "2026-12-06T07:00:45Z" } } })) as any;
+  const r = await quoteFor("0x00000000000000000000000000000000000000b2", 2_000_000_000n, undefined, now, get);
+  assert.equal(r.status, 409);
+  assert.match((r.body as any).reason, /45 seconds/);
+  const none = (async () => ({ ok: false as const, status: 503, needProof: false, error: { code: "no_liquidity" } })) as any;
+  assert.equal((await quoteFor("0x00000000000000000000000000000000000000b3", 2_000_000_000n, undefined, now, none)).status, 503);
+});
+
+test("Textile times read as seconds, milliseconds or ISO", () => {
+  assert.equal(whenMs(1796428905), 1796428905000);
+  assert.equal(whenMs(1796428905000), 1796428905000);
+  assert.equal(whenMs("2026-12-06T07:00:45Z"), Date.parse("2026-12-06T07:00:45Z"));
 });
