@@ -15,6 +15,7 @@ import { runJobs } from "./jobs.ts";
 import { answer } from "./answer.ts";
 import { plan, toDollars } from "./treasury.ts";
 import { collectInflows, syncInflows } from "./collect.ts";
+import { settleOverdue } from "./settle.ts";
 import { loanBookAbi } from "../../shared/abi.ts";
 import { LOAN_BOOK, TOKENS } from "../../shared/celo.ts";
 
@@ -91,6 +92,8 @@ async function tick() {
   if (!stopping) {
     await syncInflows(db);
     await collectInflows(db, rate, (loan) => sendFor(loan, "collect"));
+    // Still unpaid three days after the due date: closed from the security, the rest goes back.
+    await settleOverdue(db, rate?.rate, (loan) => sendFor(loan, "settle"));
   }
   if (!open.length) return managePool(rate?.uniswap);
 
