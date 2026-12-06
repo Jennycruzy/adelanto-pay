@@ -15,7 +15,7 @@ Built on Celo mainnet:
 - **Self Agent ID** so a person's limit follows the person, not the wallet: all of one human's AI agents and wallets share one credit line
 - **x402**, settled by Celo's facilitator: AI agents borrow naira and repay over HTTP
 
-**For AI agents:** an agent that pays someone in naira for its human gets the naira now and pays back in USD₮ later, over x402. Only agents with a Self Agent ID are served, and the security they leave falls as their human repays on time. See [For AI agents](#for-ai-agents-x402--self-agent-id).
+**For AI agents:** an agent that pays someone in naira for its human gets the naira now and pays back in USD₮ later, over x402. Only agents with a Self Agent ID can borrow, and the security they leave falls as their human repays on time. See [For AI agents](#for-ai-agents-x402--self-agent-id).
 
 ## Who needs Self
 
@@ -106,17 +106,17 @@ Code: [`web/toDollars.ts:20`](web/toDollars.ts#L20) (the page), [`web/toDollars.
 
 | Call | Price | What happens |
 |---|---|---|
-| `GET /x402/rate` | $0.001 | The naira rate the lending agent uses (Textile FX, Uniswap beside it) |
+| `GET /x402/rate` | $0.001 | The naira rate the lending agent uses (Textile FX, Uniswap beside it). Open to any x402 payer, Self Agent ID or not |
 | `POST /x402/advance` `{"recipient","naira","days"}` | the security | The lending agent opens a loan in the agent's name and pays the recipient cNGN, usually within a minute |
 | `GET /x402/advance?job=ID` | free | Where the advance is |
 | `POST /x402/repay` `{"loan"}` | what is owed at today's rate | The loan closes and the security goes back to the agent in the same transaction |
-| `GET /x402/standing?agent=ID` | $0.001 | **For any other x402 seller:** is the human behind Self agent `ID` in good standing here? Answers `new`, `good` or `frozen`, loans repaid on time, late loans and whether one is open now, across all that person's agents and wallets. Never who they are |
+| `GET /x402/standing?agent=ID` | $0.001 | **For any other x402 seller:** is the human behind Self agent `ID` in good standing here? Answers `new`, `good` or `frozen`, loans repaid on time, late loans and whether one is open now, across all that person's agents and wallets. Never who they are. Open to any x402 payer: the seller asking needs no Self Agent ID, only the agent asked about |
 
 How Self Agent ID decides:
 
 | | Rule | Code |
 |---|---|---|
-| Served | Only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening. No Self Agent ID or a failed proof gets `401`, a failed sanctions screen `403`, each with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
+| Served | To borrow or repay: only agents registered in Self Agent ID with a fresh human proof, 18+, clear of sanctions screening. No Self Agent ID or a failed proof gets `401`, a failed sanctions screen `403`, each with the reason | [`web/self.ts:49`](web/self.ts#L49), [`web/self.ts:51`](web/self.ts#L51) |
 | Limited | All the agents and linked wallets of one human share one credit line, keyed by a one-way hash of Self's per-person nullifier: ₦5,000 at first, +₦5,000 per loan repaid on time, up to ₦50,000 earned, with at most ₦10,000 open at once (what the lending agent's key may pay out in a day); over it, `429`. Self agents #258 and #261 of one person get the same line and record | [`web/agents.ts:168`](web/agents.ts#L168), [`agent/src/credit.ts:50`](agent/src/credit.ts#L50) |
 | Priced | Security starts at 50% of the debt and falls 10 points per loan repaid on time (people without Self leave 125%); the contract checks each loan at its own level | [`web/agents.ts:175`](web/agents.ts#L175), [`contracts/src/LoanBook.sol:235`](contracts/src/LoanBook.sol#L235) |
 | Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, or stops all of them at once, signed with their wallet. A blocked or stopped agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |

@@ -13,6 +13,7 @@ const esc = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.ch
 const tx = (h?: string | null) => (h ? `<a href="${EXPLORER}/tx/${esc(h)}">${esc(h.slice(0, 10))}…</a>` : "");
 const when = (t?: number | null) => (t ? new Date(t * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "");
 const SELF_REGISTRY = "0xaC3DF9ABf80d0F5c020C06B04Cced27763355944";
+const payerCell = (w: string) => `<a href="${EXPLORER}/address/${esc(w)}">${esc(w.slice(0, 6))}…${esc(w.slice(-4))}</a> <span class="muted">(no Self ID)</span>`;
 const selfAgent = (id?: string | number | null) => (id ? `<a href="${EXPLORER}/token/${SELF_REGISTRY}/instance/${esc(id)}">Self #${esc(id)}</a>` : `<span class="muted">no Self ID</span>`);
 
 export const REFUSED: Record<string, string> = {
@@ -36,7 +37,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
   const payments = acts.filter((a) => ["x402_rate", "x402_standing", "x402_advance", "x402_repaid"].includes(a.kind));
   const refusals = acts.filter((a) => a.kind === "x402_refused");
   const paidUsdt = payments.reduce((s, a) => s + BigInt(JSON.parse(a.detail ?? "{}").usdt ?? JSON.parse(a.detail ?? "{}").security ?? 0), 0n);
-  const agentsServed = new Set(payments.map((a) => JSON.parse(a.detail ?? "{}").agentId)).size;
+  const agentsServed = new Set(payments.map((a) => { const d = JSON.parse(a.detail ?? "{}"); return d.agentId ?? d.payer; })).size;
 
   const payRows = payments
     .map((a) => {
@@ -48,7 +49,7 @@ export function agentsSection(db: Db, nowSec = Math.floor(Date.now() / 1000)): s
         : a.kind === "x402_advance" ? `Security for ${naira(BigInt(d.naira ?? 0))}${j?.loan_id ? `, loan <a href="#loan-${j.loan_id}">#${j.loan_id}</a>` : ""} (${Number(d.bps ?? 0) / 100}% for this person)`
         : `Repaid loan <a href="#loan-${a.loan_id}">#${a.loan_id}</a>; security returned`;
       const usdt = BigInt(d.usdt ?? d.security ?? 0);
-      return `<tr><td>${when(a.at)}</td><td>${selfAgent(d.agentId)}</td><td>${what}</td><td class="num">$${(Number(usdt) / 1e6).toFixed(usdt < 10_000n ? 3 : 2)}</td><td>${tx(a.tx)}</td><td>${tx(j?.result_tx)}</td></tr>`;
+      return `<tr><td>${when(a.at)}</td><td>${d.agentId || !d.payer ? selfAgent(d.agentId) : payerCell(d.payer)}</td><td>${what}</td><td class="num">$${(Number(usdt) / 1e6).toFixed(usdt < 10_000n ? 3 : 2)}</td><td>${tx(a.tx)}</td><td>${tx(j?.result_tx)}</td></tr>`;
     })
     .join("");
 

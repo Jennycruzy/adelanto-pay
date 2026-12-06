@@ -5,10 +5,9 @@
 //   POST /x402/advance         {recipient, naira, days}: pay the security, the recipient gets cNGN
 //   GET  /x402/advance?job=ID  where that advance is (free)
 //   POST /x402/repay           {loan}: pay what is owed; the loan closes and the security comes back
-//   GET  /x402/standing?agent=ID  for any x402 seller: is the human behind Self agent ID in good
-//                              standing here? ($0.001; answers late or not and loans repaid, never who)
+//   GET  /x402/standing?agent=ID  is the human behind Self agent ID in good standing here? ($0.001, never who)
 //
-// Every paid call must be signed by an agent registered in Self Agent ID (self.ts).
+// Borrowing and repaying must be signed by an agent registered in Self Agent ID (self.ts); the two reads (rate, standing) are open to any x402 payer.
 // All the agents of one human share one credit line (agent/src/credit.ts), and the
 // human can give each agent its own limit or block it, in the app (myAgents.ts):
 //   401 no or bad Self Agent ID · 403 sanctions or a late loan · 429 over the person's line.
@@ -25,6 +24,7 @@ import { PUBLIC_URL } from "../shared/config.ts";
 import { personOfAgent, whoIsAsking, type Asker } from "./self.ts";
 import { agentLimitRefusal, agentOpen, limitOf, personStopped, stoppedRefusal } from "./myAgents.ts";
 import { charge, forgetQuote, requirementsFor, X402_NETWORK, payTo } from "./x402.ts";
+import { askerKey, askerLog, openRead } from "./openReads.ts";
 
 /** Price of a rate read: $0.001. */
 export const RATE_PRICE = 1_000n;
@@ -56,7 +56,7 @@ export function describe() {
   return {
     name: "ADELANTO naira for agents",
     what: "Your agent pays someone in naira (cNGN on Celo) now and pays back in USD₮ later. The lender is an AI agent with a capped Altana wallet.",
-    who: "Required: only agents registered in Self Agent ID (verified human, 18+, clear of sanctions screening) are served; others get 401 (403 if the sanctions screen fails) before paying anything. All the agents of one human share one credit line. The human can stop all their agents at once in the app (403 person_stopped_agents, also for agents registered later; repaying stays open), block one agent (403) or give it its own limit (429). People borrowing in the app itself do not need Self; it only lowers their security.",
+    who: "To borrow or repay, an agent must be registered in Self Agent ID (verified human, 18+, clear of sanctions screening); others get 401 (403 if the sanctions screen fails) before paying anything. All the agents of one human share one credit line. The human can stop all their agents at once in the app (403 person_stopped_agents, also for agents registered later; repaying stays open), block one agent (403) or give it its own limit (429). People borrowing in the app itself do not need Self; it only lowers their security. The two reads, GET /x402/rate and GET /x402/standing, are open to any x402 payer: send no Self headers and just pay.",
     payment: { protocol: "x402 v2", network: X402_NETWORK, asset: "USD₮ 0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e", payTo: safePayTo(), facilitator: "https://api.x402.celo.org" },
     terms: {
       fee: `${Number(BOOK.feeBps) / 100}% of the naira, added to what is owed`,
@@ -94,9 +94,9 @@ export async function handleAgents(db: Db, req: IncomingMessage, res: ServerResp
   const body = req.method === "POST" ? await readBody(req) : "";
   const signedUrl = `${PUBLIC_URL}${req.url ?? path}`;
   const who = await whoIsAsking(req.headers, req.method!, signedUrl, body);
-  if (!who.ok) return refuse(db, path, who);
+  if (!who.ok && !openRead(getOnly, who)) return refuse(db, path, who);
   // The agent joins its person's record. Its owner's wallet joins only when that wallet signs a link in the app (selfVerify.ts).
-  rememberPerson(db, who.agent, who.personRef, who.agentId, "agent");
+  if (who.ok) rememberPerson(db, who.agent, who.personRef, who.agentId, "agent");
   const pay = (req.headers["payment-signature"] ?? req.headers["x-payment"]) as string | undefined;
 
   if (path === "/x402/rate") return rate(db, who, pay, signedUrl);
@@ -107,18 +107,18 @@ export async function handleAgents(db: Db, req: IncomingMessage, res: ServerResp
   } catch {
     return { status: 400, body: { error: "bad_json" } };
   }
-  if (path === "/x402/advance") return advance(db, who, input, pay, signedUrl);
-  return repay(db, who, input, pay, signedUrl);
+  if (path === "/x402/advance") return who.ok ? advance(db, who, input, pay, signedUrl) : refuse(db, path, who);
+  return who.ok ? repay(db, who, input, pay, signedUrl) : refuse(db, path, who);
 }
 
-async function rate(db: Db, who: Extract<Asker, { ok: true }>, pay: string | undefined, url: string): Promise<Reply> {
+async function rate(db: Db, who: Asker, pay: string | undefined, url: string): Promise<Reply> {
   const r = await currentRate(30_000);
   if (!r) return { status: 503, body: { error: "no_rate", reason: "no naira rate right now; try again in a minute" } };
-  const reqs = await requirementsFor(`rate:${who.agent}`, RATE_PRICE);
+  const reqs = await requirementsFor(`rate:${askerKey(who)}`, RATE_PRICE);
   const c = await charge(pay, reqs, { url, description: "Naira per dollar the ADELANTO lending agent uses" });
   if (!c.paid) return { status: c.status, body: c.body, headers: c.headers };
-  forgetQuote(`rate:${who.agent}`);
-  logAction(db, { kind: "x402_rate", ok: true, tx: c.tx, detail: { agentId: who.agentId.toString(), usdt: c.amount } });
+  forgetQuote(`rate:${askerKey(who)}`);
+  logAction(db, { kind: "x402_rate", ok: true, tx: c.tx, detail: { ...askerLog(who, c.payer), usdt: c.amount } });
   return { status: 200, headers: c.headers, body: { nairaPerDollar: Number(r.rate) / 1e6, venue: r.venue, textile: r.textile && Number(r.textile) / 1e6, uniswap: r.uniswap && Number(r.uniswap) / 1e6, at: r.at, paid: c.tx } };
 }
 
@@ -128,19 +128,19 @@ export function standingView(c: Credit & { open: bigint }) {
   return { standing: state, repaidOnTime: c.history.onTime, late: c.history.late, loanOpenNow: c.open > 0n };
 }
 
-async function standing(db: Db, who: Extract<Asker, { ok: true }>, url: URL, pay: string | undefined, signed: string): Promise<Reply> {
+async function standing(db: Db, who: Asker, url: URL, pay: string | undefined, signed: string): Promise<Reply> {
   const raw = url.searchParams.get("agent") ?? "";
   if (!/^\d{1,12}$/.test(raw)) return { status: 400, body: { error: "agent", reason: "agent=<Self Agent ID number>, e.g. agent=258" } };
   const subject = BigInt(raw);
   const ref = await personOfAgent(subject);
   if (!ref) return { status: 404, body: { error: "no_human", reason: `Self agent #${subject} has no human proof, so it has no standing here` } };
-  const reqs = await requirementsFor(`standing:${who.agent}:${subject}`, STANDING_PRICE);
+  const reqs = await requirementsFor(`standing:${askerKey(who)}:${subject}`, STANDING_PRICE);
   const c = await charge(pay, reqs, { url: signed, description: `Standing of the human behind Self agent #${subject} with ADELANTO` });
   if (!c.paid) return { status: c.status, body: c.body, headers: c.headers };
-  forgetQuote(`standing:${who.agent}:${subject}`);
+  forgetQuote(`standing:${askerKey(who)}:${subject}`);
   const wallets = (db.prepare("SELECT wallet FROM people WHERE person_ref = ?").all(ref.toLowerCase()) as { wallet: string }[]).map((r) => r.wallet);
   const view = standingView(personCredit(db, ref, wallets, Math.floor(Date.now() / 1000)));
-  logAction(db, { kind: "x402_standing", ok: true, tx: c.tx, detail: { agentId: who.agentId.toString(), subject: subject.toString(), usdt: c.amount, standing: view.standing } });
+  logAction(db, { kind: "x402_standing", ok: true, tx: c.tx, detail: { ...askerLog(who, c.payer), subject: subject.toString(), usdt: c.amount, standing: view.standing } });
   return {
     status: 200,
     headers: c.headers,

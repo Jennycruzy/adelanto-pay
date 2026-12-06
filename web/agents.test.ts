@@ -14,8 +14,9 @@ test("a standing check says how the person repays, never who they are", () => {
   assert.deepEqual(keys.sort(), ["late", "loanOpenNow", "repaidOnTime", "standing"]);
 });
 
-test("the service description lists the standing check and says agents need Self", () => {
+test("the service description lists the standing check, says borrowing needs Self and the reads are open", () => {
   const d = describe();
   assert.ok(Object.keys(d.endpoints).includes("GET /x402/standing?agent=ID"));
-  assert.match(d.who, /^Required/);
+  assert.match(d.who, /^To borrow or repay, an agent must be registered in Self Agent ID/);
+  assert.match(d.who, /open to any x402 payer/);
 });
