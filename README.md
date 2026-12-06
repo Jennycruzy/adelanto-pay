@@ -4,6 +4,7 @@
 
 Rent is due today. Payday is Friday. Your savings are in dollars.
 ADELANTO pays the naira bill now in cNGN, holds a little of your USDT as security, and closes the loan from your next deposit, so your savings stay in dollars.
+If no dollars arrive by the due date, there are three more days; after that the agent closes the loan from the security, taking only what is owed at today's rate and sending the rest back in the same transaction ([`agent/src/settle.ts`](agent/src/settle.ts), [`LoanBook.settle`](contracts/src/LoanBook.sol#L305)).
 
 App: **https://pay.adelanto.space** (opens inside MiniPay, or in any Celo wallet such as MetaMask)
 
