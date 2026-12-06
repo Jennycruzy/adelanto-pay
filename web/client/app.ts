@@ -202,6 +202,9 @@ function renderMe() {
   $("loans").innerHTML = me.borrowed.length
     ? me.borrowed.map(loanLine).join("")
     : `<li class="muted">No loans yet.</li>`;
+  $("loans").querySelectorAll<HTMLButtonElement>(".share-loan").forEach((b) =>
+    b.addEventListener("click", () => shareLink(`${location.origin}/paid/${b.dataset.loan}`, naira(BigInt(b.dataset.amount!)), `share-status-${b.dataset.loan}`)),
+  );
   $("loans").querySelectorAll<HTMLButtonElement>(".rate-agent .star").forEach((b) => {
     b.addEventListener("mouseenter", () => b.parentElement!.style.setProperty("--lit", b.dataset.stars!));
     b.addEventListener("click", () => rateAgent(b));
@@ -242,7 +245,10 @@ function loanLine(l: Loan): string {
     l.status === "closed" && !rated.has(l.id)
       ? `<div class="rate-agent" data-loan="${l.id}"><span class="muted">Rate the agent on ERC-8004:</span> ${[1, 2, 3, 4, 5].map((n) => `<button class="star" data-stars="${n}" aria-label="${n} star${n > 1 ? "s" : ""}">★</button>`).join("")}<span class="note" id="rate-status-${l.id}"></span></div>`
       : "";
-  return `<li class="loan"><div><span class="amt">${naira(BigInt(l.principal))}</span> <span class="muted">to ${short(l.recipient)}</span></div><div><span class="tag ${l.status}">${label[l.status] ?? l.status}</span> <span class="muted">${words[l.status] ?? l.status}</span></div><span class="note">Loan #${l.id} · ${links}</span>${rate}${working}</li>`;
+  const share = l.paid_tx
+    ? `<div class="share-row"><button class="secondary share-loan" data-loan="${l.id}" data-amount="${l.principal}">Send them the link</button> <span class="note">${esc(location.host)}/paid/${l.id}</span><span class="note" id="share-status-${l.id}"></span></div>`
+    : "";
+  return `<li class="loan"><div><span class="amt">${naira(BigInt(l.principal))}</span> <span class="muted">to ${short(l.recipient)}</span></div><div><span class="tag ${l.status}">${label[l.status] ?? l.status}</span> <span class="muted">${words[l.status] ?? l.status}</span></div><span class="note">Loan #${l.id} · ${links}</span>${share}${rate}${working}</li>`;
 }
 
 /** Loans this wallet has rated (from the chain, plus any rated in this visit). */
@@ -714,7 +720,7 @@ async function waitForAnswer(requestTx: string) {
       }
       await new Promise((res) => setTimeout(res, 1_500));
     }
-    $("agent-lines").insertAdjacentHTML("beforeend", `<li class="final bad"><span class="mark">!</span><span>Still waiting for the agent. Check My loans in a minute.</span></li>`);
+    $("agent-lines").insertAdjacentHTML("beforeend", `<li class="final bad"><span class="mark">!</span><span>Still waiting for the agent. Check My loans in a minute; once it is paid, "Send them the link" is there.</span></li>`);
     finished();
   } finally {
     window.clearInterval(clock);
@@ -738,18 +744,18 @@ function landed(l: Loan, terms: Terms, secs: number) {
 }
 
 /** The recipient's link: shared through the phone's share sheet (WhatsApp, SMS), or copied. */
-async function shareLink(link: string, amount: string) {
+async function shareLink(link: string, amount: string, statusId = "share-status") {
   const text = `I paid you ${amount} in naira through ADELANTO. Open this to see it and keep it or turn it into dollars in MiniPay:`;
   try {
     if (navigator.share) {
       await navigator.share({ title: "You've been paid", text, url: link });
-      return say("share-status", "Sent.", "ok");
+      return say(statusId, "Sent.", "ok");
     }
     await navigator.clipboard.writeText(`${text} ${link}`);
-    say("share-status", `Copied: ${esc(link)}`, "ok");
+    say(statusId, `Copied: ${esc(link)}`, "ok");
   } catch (e: any) {
-    if (e?.name === "AbortError") return say("share-status", "");
-    say("share-status", `Send them this link: ${esc(link)}`);
+    if (e?.name === "AbortError") return say(statusId, "");
+    say(statusId, `Send them this link: ${esc(link)}`);
   }
 }
 
@@ -806,7 +812,7 @@ function renderToDollars() {
   if (!me) return;
   const has = BigInt(me.cngn) >= 100n * 1_000_000n;
   $("to-dollars").classList.toggle("hidden", !has);
-  if (has) $("to-dollars-text").textContent = `Turn your ${naira(BigInt(me.cngn))} into dollars (USD₮) on Textile FX. They then show in your MiniPay balance.`;
+  if (has) $("to-dollars-text").textContent = `Turn your ${naira(BigInt(me.cngn))} into dollars (USD₮). They then show in your MiniPay balance.`;
 }
 
 /** The recipient's own Textile FX swap, cNGN to USD₮: their wallet signs and sends it, we never hold it. */
@@ -845,7 +851,7 @@ async function toDollars() {
   const btn = $("to-dollars-btn") as HTMLButtonElement;
   btn.disabled = true;
   try {
-    say("to-dollars-status", "Asking Textile FX for a price…");
+    say("to-dollars-status", "Asking for a price…");
     const ask = (proof?: unknown) =>
       fetch("/api/to-dollars", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ taker: account, takerProof: proof }) });
     let r = await ask();
@@ -855,9 +861,10 @@ async function toDollars() {
       q = await r.json();
     }
     if (!r.ok) throw new Error(q.reason ?? q.error ?? `HTTP ${r.status}`);
-    say("to-dollars-status", `Textile FX: ${naira(BigInt(q.sellAmount))} for ${dollars(BigInt(q.buyAmount))} USD₮.`);
+    const venue = q.venue === "uniswap" ? "Uniswap" : "Textile FX";
+    say("to-dollars-status", `${venue}: ${naira(BigInt(q.sellAmount))} for ${dollars(BigInt(q.buyAmount))} USD₮.`);
     if (q.approval) await sendOwn(q.approval, [q.approval.to], "Allow the swap");
-    const hash = await sendOwn(q.swap, [q.swap.to], "Swap on Textile FX");
+    const hash = await sendOwn(q.swap, [q.swap.to], `Swap on ${venue}`);
     await fetch("/api/to-dollars/done", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ taker: account, tx: hash }) }).catch(() => {});
     say("to-dollars-status", `Done: ${dollars(BigInt(q.buyAmount))} USD₮ is in your wallet and shows in MiniPay. ${txLink(hash)}`, "ok");
   } catch (e: any) {

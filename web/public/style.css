@@ -345,4 +345,5 @@ tr:target td { background: var(--lime-2); }
 .to-dollars p { margin: 0 0 8px; font-size: 14px; }
 .to-dollars button { width: 100%; }
 .share { margin-top: 14px; }
+.share-row { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .share p { font-size: 14px; margin: 0 0 8px; }

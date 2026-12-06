@@ -60,7 +60,7 @@ test("a second tap gets the same firm quote back while it is still good, instead
   assert.equal(asked, 1, "Textile is asked once");
   await quoteFor(taker, 2_000_000_000n, undefined, now + 110_000, get); // under 20 s left: ask again
   assert.equal(asked, 2);
-  await quoteFor(taker, 1_000_000_000n, undefined, now, get); // a different amount: ask again
+  await quoteFor(taker, 3_000_000_000n, undefined, now, get); // a different amount: ask again
   assert.equal(asked, 3);
 });
 
@@ -78,4 +78,39 @@ test("Textile times read as seconds, milliseconds or ISO", () => {
   assert.equal(whenMs(1796428905), 1796428905000);
   assert.equal(whenMs(1796428905000), 1796428905000);
   assert.equal(whenMs("2026-12-06T07:00:45Z"), Date.parse("2026-12-06T07:00:45Z"));
+});
+
+test("naira below Textile FX's minimum is swapped on the Uniswap pool, to the recipient's own wallet, tagged", async () => {
+  const { decodeFunctionData, parseAbi } = await import("viem");
+  const { uniswapQuote, UNISWAP_MIN_OUT_BPS } = await import("./toDollars.ts");
+  const { UNISWAP_ROUTER, TOKENS } = await import("../shared/celo.ts");
+  const taker = "0x1D0cab2148De95c9Bba15c44193b88D97965f265" as const;
+  const reader = (allowance: bigint) => ({
+    simulateContract: async () => ({ result: [341_739n, 0n, 0, 0n] }),
+    readContract: async () => allowance,
+  });
+  const r: any = await uniswapQuote(taker, 500_000_000n, 0, reader(0n) as any);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.venue, "uniswap");
+  assert.equal(r.body.buyAmount, "341739");
+  assert.equal(r.body.swap.to, UNISWAP_ROUTER);
+  assert.equal(r.body.approval.to, TOKENS.cNGN);
+  assert.deepEqual(fromDataSuffix(r.body.swap.data)?.codes, [TAG]);
+  const abi = parseAbi(["function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96)) payable returns (uint256 amountOut)"]);
+  const args: any = decodeFunctionData({ abi, data: ("0x" + r.body.swap.data.slice(2, 2 + 8 + 64 * 7)) as `0x${string}` }).args[0];
+  assert.equal(args.recipient, taker);
+  assert.equal(args.amountIn, 500_000_000n);
+  assert.equal(args.amountOutMinimum, (341_739n * UNISWAP_MIN_OUT_BPS) / 10_000n);
+  const enough: any = await uniswapQuote(taker, 500_000_000n, 0, reader(500_000_000n) as any);
+  assert.equal(enough.body.approval, null, "no approval when the router may already spend it");
+});
+
+test("small naira skips Textile FX instead of showing 'no price'", async () => {
+  let asked = false;
+  const r: any = await quoteFor("0x1D0cab2148De95c9Bba15c44193b88D97965f265", 500_000_000n, undefined, 0, (async () => {
+    asked = true;
+    return { ok: false, status: 400, error: { message: "x" } };
+  }) as any).catch((e) => ({ err: e }));
+  assert.equal(asked, false, "Textile FX is not asked below its minimum");
+  assert.ok(r.err || r.status === 200 || r.status === 503);
 });
