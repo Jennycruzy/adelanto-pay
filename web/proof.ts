@@ -149,7 +149,8 @@ export function proofPage(db: Db, facts: Facts = {}): string {
         : a.kind === "reject" ? `Refused: ${esc(d.reason ?? "")}`
         : a.kind === "convert" ? (a.ok ? `Bought ${naira(BigInt(d.bought ?? 0))} for ${dollars(BigInt(d.sold ?? 0))} on Textile FX` : `Textile FX could not fill: ${esc(a.reason ?? "")}; ${esc(d.fallback ?? "")}`)
         : a.kind === "treasury" ? (a.ok ? `Pool: sold ${naira(BigInt(d.sold ?? 0))} for ${dollars(BigInt(d.bought ?? 0))} on Textile FX, kept ₦3,000 for loans` : `Pool: held ${naira(BigInt(d.sold ?? 0))} in naira (${esc(a.reason ?? "")})`)
-        : a.kind === "x402_open" ? "Opened the loan a Self agent paid security for over x402"
+        : a.kind === "x402_open" ? `Opened the loan Self agent #${Number(d.agentId)} paid ${dollars(BigInt(d.usdt ?? 0))} of security for over x402`
+        : a.kind === "self_linked" ? `A person verified with Self in the app; their wallet now shares the record of Self agent #${Number(d.agentId)}`
         : a.kind === "agent_limit" ? (() => { const d = JSON.parse(a.detail ?? "{}"); return `A person set their agent Self #${d.agentId}: ${d.blocked ? "blocked" : d.cap ? `at most ₦${Number(d.cap).toLocaleString("en-US")} open` : "no limit of its own"} (signed with their wallet)`; })()
         : a.kind === "x402_repay" ? "Recorded the agent's x402 repayment: loan closed, security back to the agent"
         : a.kind === "recipient_to_dollars" ? (() => {
@@ -159,7 +160,7 @@ export function proofPage(db: Db, facts: Facts = {}): string {
           })()
         : a.kind === "collect" ? (a.ok ? `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, collected ${dollars(BigInt(d.collected ?? 0))}` : `Auto-repay: ${dollars(BigInt(d.inflow ?? 0))} arrived, nothing collected`)
         : esc(a.kind);
-      return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : a.kind === "recipient_to_dollars" ? "Recipient" : "Pool"}</td><td>${what}</td>
+      return `<tr><td>${when(a.at)}</td><td>${a.loan_id ? `#${a.loan_id}` : a.kind === "recipient_to_dollars" ? "Recipient" : a.kind === "x402_open" ? `Agent #${Number(d.agentId)}` : a.kind === "self_linked" || a.kind === "agent_limit" ? "Person" : "Pool"}</td><td>${what}</td>
         <td>${a.ok ? "Done" : a.kind === "treasury" ? "Kept in naira, tried again later" : a.kind === "convert" ? "Paid from naira on hand" : a.kind === "collect" ? `Nothing taken${a.reason ? `: ${esc(a.reason)}` : ""}` : `Not done${a.reason ? ` (${esc(a.reason)})` : ""}`}</td>
         <td class="num">${rateText(d.rate)}${d.venue ? ` <span class="muted">${esc(d.venue)}</span>` : ""}</td><td>${tx(a.tx)}</td></tr>`;
     })

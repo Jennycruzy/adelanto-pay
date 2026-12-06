@@ -72,3 +72,14 @@ test("a recipient's own conversion reads as a sentence tied to the loan that pai
   assert.match(html, /<td>Recipient<\/td>/);
   assert.doesNotMatch(html, />recipient_to_dollars</);
 });
+
+test("x402 loan openings and Self links name the agent, not a raw code", () => {
+  const db = fresh();
+  logAction(db, { kind: "x402_open", ok: true, tx: "0xfc12", detail: { job: 3, agentId: 261, usdt: "431947" } });
+  logAction(db, { kind: "self_linked", ok: true, detail: { agentId: 258 } });
+  const html = proofPage(db);
+  assert.match(html, /Opened the loan Self agent #261 paid \$0\.43 of security for over x402/);
+  assert.match(html, /<td>Agent #261<\/td>/);
+  assert.match(html, /A person verified with Self in the app; their wallet now shares the record of Self agent #258/);
+  assert.doesNotMatch(html, />self_linked</);
+});
