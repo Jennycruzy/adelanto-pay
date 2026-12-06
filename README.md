@@ -63,7 +63,7 @@ Code: [`web/toDollars.ts:20`](web/toDollars.ts#L20) (the page), [`web/toDollars.
 
 | | |
 |---|---|
-| Agent (ERC-8004, Celo) | [#10212](https://8004scan.io/agents/celo/10212) in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, [registration tx](https://celo.blockscout.com/tx/0xcbeac200ac2402d1fb7c10efbc831e76732dd1d8b6f6e0e06d1317470d3f53c0) |
+| Agent (ERC-8004, Celo) | [#10212](https://8004scan.io/agents/celo/10212) in registry `0x8004A169FB4a3325136EB29fA0ceB6D2e539a432`, [registration tx](https://celo.blockscout.com/tx/0xcbeac200ac2402d1fb7c10efbc831e76732dd1d8b6f6e0e06d1317470d3f53c0); identity card (app, x402, llms.txt, agent page, source) set by the lender's wallet in [0x81632299…](https://celo.blockscout.com/tx/0x816322990e17e0a97ed56a832d7119a347e2e0ef1707c879f7b7414079211a37) |
 | LoanBook contract | [`0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5`](https://celo.blockscout.com/address/0xFEF5FE25CeD9274A00b4F896B1aF344FfE8A14B5) (Sourcify exact match), loans from #101 |
 | Earlier LoanBook | [`0xBA4A810B355186720Df9e26b284849050B50dEc2`](https://celo.blockscout.com/address/0xBA4A810B355186720Df9e26b284849050B50dEc2) (source verified), loans #1–#100 |
 | x402 PayTo | the lending pool `0xc6972969D87914DB0a2B5533b9f948dC5a139518`, USD₮ on Celo (`eip155:42220`), facilitator `https://api.x402.celo.org` |
