@@ -228,7 +228,7 @@ node scripts/altana-check.ts
 # revoked test key 0x2f65…bddc: gone from the wallet (getKey reverts)
 ```
 
-It reads the wallet's own `getKeys`, `spendInfos` and `getKey` on Celo mainnet ([`scripts/altana-check.ts`](scripts/altana-check.ts)): the wallet holds only the lender's admin key and the agent's key, the agent's key is not an admin, and the wallet itself counts what the key spends. It also asks Altana's public Keystore, the check any other agent or app can run without trusting us: `isValidKey(pool, 0xe981…88ae)` is `true`, so the agent's key (keccak256 of its public key) is registered, not revoked and not expired. After a revoke it turns `false`.
+It reads the wallet's own `getKeys`, `spendInfos` and `getKey` on Celo mainnet ([`scripts/altana-check.ts`](scripts/altana-check.ts)): the wallet holds only the lender's admin key and the agent's key, the agent's key is not an admin, and the wallet itself counts what the key spends. It also asks Altana's public Keystore, the check any other agent or app can run without trusting us: `isValidKey(pool, 0xe981…88ae)` is `true`, so the agent's key (keccak256 of its public key) is registered, not revoked and not expired. After a revoke it turns `false`: the test key revoked on 2 Dec (signer `0x7158…5527`, Keystore id `0xb882…cd77`) reads `isValidKey false` today.
 
 A loan or swap counts as done only when the wallet's relay reports the call `CONFIRMED` ([`agent/src/main.ts:74`](agent/src/main.ts#L74)); any other status or error, such as `spend_limit_exceeded` or `call_not_permitted`, is not counted and is logged with its code on the [agent page](https://pay.adelanto.space/agent).
 
