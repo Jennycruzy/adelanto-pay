@@ -123,6 +123,14 @@ How Self Agent ID decides:
 | Controlled by the human | In the app ("My AI agents"), the person sees every agent they registered with Self, what each has open, and gives each its own limit or blocks it, or stops all of them at once, signed with their wallet. A blocked or stopped agent gets `403`, one over its own limit `429`, on top of the shared line | [`web/myAgents.ts`](web/myAgents.ts), [`web/agents.ts:166`](web/agents.ts#L166) |
 | Frozen | One loan past its due date and grace period freezes the person on every agent and wallet: `403` | [`web/agents.ts:165`](web/agents.ts#L165) |
 
+Three choices in the Self check, and why:
+
+- **Proof freshness: an expired proof is refused.** `SelfAgentVerifier.verify()` reads `isProofFresh` from the registry for every request and fails an expired human proof ("Agent's human proof has expired"), so the agent gets `401` with that reason. The SDK also checks the signature, a 5-minute timestamp window, replay, registration and age 18+. We pass `proofExpiresAt` through but do not need to compare it again.
+- **Sanctions: read ourselves, not `.requireOFAC()`.** We take the credentials (`includeCredentials()`) and require both name-based OFAC checks clear ([`ofacClear`](web/self.ts#L29)). A failed screen then gets its own answer, `403 screening`, instead of the same `401` as a missing ID, so an agent and its human know exactly why. The document-number check is not required because Self does not run it for every document type.
+- **`sybilLimit(0)` is deliberate: we do not cap agents per person; their agents share one line.** A person may run an agent in their assistant, one in their shop, one in a script. Refusing the second agent (the SDK default of 1) would only push them to a single key. Instead every agent of one human gets the same credit line and record, keyed by the per-person nullifier, so a second agent gets no extra money and a late loan on one freezes them all. That is the sybil rule, enforced where money is: [`web/agents.ts:168`](web/agents.ts#L168).
+
+Tests for every branch, with the real SDK signing and a stand-in registry: valid signed request served and keyed to the person, under-18 and expired proof `401`, failed sanctions `403`, no human proof `401` ([`web/self.test.ts`](web/self.test.ts)); a second agent of the same person over the shared line `429 over_person_line`, and Stop all `403` ([`web/agents.test.ts`](web/agents.test.ts)).
+
 ### Stop all my agents
 
 One tap in "My AI agents" stops **every** AI agent a person owns, with one free signature in their wallet:
@@ -149,6 +157,27 @@ On 5 Dec 2026 the team member's AI assistant, signing as Self agent #261 through
 curl -s https://pay.adelanto.space/x402 | head -c 400; echo          # what the service offers, free
 curl -si -X POST https://pay.adelanto.space/x402/advance -d '{}' | head -1   # HTTP/1.1 401: no Self Agent ID
 ```
+
+**Reproduce a signed call with your own Self agent (nothing is paid):**
+
+```bash
+git clone https://github.com/Jennycruzy/adelanto-pay && cd adelanto-pay && npm ci
+SELF_AGENT_KEY=0x… node scripts/try-self.ts
+# unsigned: 401 self_agent_required
+# signed:   402 Self check passed; quote: …   <- your agent passed Self and was quoted its security
+```
+
+`try-self.ts` sends the same advance twice: unsigned, then signed with your Self agent key, and stops at the `402` quote, so nothing is paid. A refusal prints Self's reason instead (`401` not registered or proof expired, `403` sanctions, `429` the person's line is full).
+
+- **On mainnet (the live service):** register an agent with a real passport or ID in the Self app, then export its key ([Self quickstart](https://docs.self.xyz/docs/agent-id/quickstart/)):
+  ```bash
+  npx self-agent register init --mode wallet-free --network mainnet --out .self/session.json
+  npx self-agent register open --session .self/session.json      # scan the QR code with the Self app
+  npx self-agent register wait --session .self/session.json
+  npx self-agent register export --session .self/session.json --unsafe --out-key .self/agent.key
+  SELF_AGENT_KEY=$(cat .self/agent.key) node scripts/try-self.ts
+  ```
+- **No passport? Use Celo Sepolia with a mock passport** (Self app → Settings → Manage ID documents → Generate Mock Document) against your own copy: register with `--network testnet` instead, start the server with `SELF_NETWORK=testnet PORT=8805 PUBLIC_URL=http://127.0.0.1:8805 DB_PATH=/tmp/adelanto.sqlite node web/server.ts` (the Self check then reads the Celo Sepolia registry, [`web/self.ts:11`](web/self.ts#L11)), and run `SELF_NETWORK=testnet ADELANTO_URL=http://127.0.0.1:8805 SELF_AGENT_KEY=$(cat .self/agent.key) node scripts/try-self.ts`.
 
 **The standing check makes a person's Self record portable credit.** A seller that lets agents buy now and pay later can ask, for $0.001, whether the human behind an agent has paid ADELANTO back on time. It learns late or not, never a name. On mainnet, agent #258 asked about agent #261 of the same person, which had never borrowed: `good`, 2 repaid on time, 0 late ([0x58c89b2f…](https://celo.blockscout.com/tx/0x58c89b2f1429610b6ef06f025fdf58580d6b2a6684db6f6e87036ed4fe89c8ed)).
 

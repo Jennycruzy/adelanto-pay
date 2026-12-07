@@ -148,7 +148,7 @@ async function standing(db: Db, who: Asker, url: URL, pay: string | undefined, s
   };
 }
 
-async function advance(db: Db, who: Extract<Asker, { ok: true }>, input: any, pay: string | undefined, url: string): Promise<Reply> {
+export async function advance(db: Db, who: Extract<Asker, { ok: true }>, input: any, pay: string | undefined, url: string): Promise<Reply> {
   const path = "/x402/advance";
   const recipient = String(input?.recipient ?? "");
   const amount = Number(input?.naira);

@@ -18,13 +18,15 @@ import { celo } from "viem/chains";
 
 const USDT = "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e";
 
-export type Options = { privateKey: string; base?: string; maxUsdt?: number; rpc?: string };
+/** network: where your Self Agent ID is registered. "testnet" (Celo Sepolia, mock passports) only works
+ *  against your own copy of the server started with SELF_NETWORK=testnet; pay.adelanto.space is mainnet. */
+export type Options = { privateKey: string; base?: string; maxUsdt?: number; rpc?: string; network?: "mainnet" | "testnet" };
 export type Reply = { status: number; body: any; paid?: string };
 
 export function adelanto(o: Options) {
   const base = (o.base ?? "https://pay.adelanto.space").replace(/\/$/, "");
   const account = privateKeyToAccount(o.privateKey as Hex);
-  const self = new SelfAgent({ privateKey: o.privateKey, network: "mainnet" });
+  const self = new SelfAgent({ privateKey: o.privateKey, network: o.network ?? "mainnet" });
   const reader = createPublicClient({ chain: celo, transport: http(o.rpc ?? "https://forno.celo.org") });
   const cap = BigInt(Math.round((o.maxUsdt ?? 5) * 1e6)).toString();
   const payer = new x402Client()
