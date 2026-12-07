@@ -18,6 +18,14 @@ Built on Celo mainnet:
 
 **For AI agents:** an agent that pays someone in naira for its human gets the naira now and pays back in USD₮ later, over x402. Only agents with a Self Agent ID can borrow, and the security they leave falls as their human repays on time. See [For AI agents](#for-ai-agents-x402--self-agent-id).
 
+**What Self Agent ID makes possible here, each shown live on Celo mainnet:**
+
+1. **One person counts once.** All of a human's agents share one credit line and record, keyed by Self's per-person nullifier; agent #261 inherited the `good` record its sibling #258 built ([0x58c89b2f…](https://celo.blockscout.com/tx/0x58c89b2f1429610b6ef06f025fdf58580d6b2a6684db6f6e87036ed4fe89c8ed)). Over the shared line: `429 over_person_line`.
+2. **Credit follows the person.** Security starts at 50% and falls 10 points per loan repaid on time; one late loan freezes every agent of that person (`403`).
+3. **No Self, no loan.** An agent without a verified Self Agent ID, a fresh proof and 18+ gets `401`; a failed sanctions screen gets `403`, before anything is paid ([`web/self.ts:49`](web/self.ts#L49)).
+4. **The human controls their agents.** On 4 Dec the person capped #258 at ₦500; at 22:04 UTC it asked for ₦1,000 and got `429 over_agent_cap`. On 6 Dec they tapped Stop all at 12:55 UTC; at 13:12 UTC #258 got `403 person_stopped_agents`.
+5. **A real errand.** On 5 Dec agent #261 paid a painter, Melinda, ₦2,000 in her MiniPay 36 s after paying its security over x402 ([0xcd97b115…](https://celo.blockscout.com/tx/0xcd97b1154e28ec38cd5100aab540d95dc502f8beb9f5ee0534342bca3196ccf2)), and repaid the next day.
+
 ## Who needs Self
 
 | Who | Self Agent ID | What changes |
