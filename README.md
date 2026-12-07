@@ -45,7 +45,7 @@ Every limit on the agents is checked on every call, on Celo mainnet. Two layers 
 |---|---|
 | ₦10,000 cNGN a day | 3 Dec, 12:51 and 20:20 UTC: the agent tried to sell ₦9,000 back to dollars after the day's cap was used; the wallet answered `spend_limit_exceeded` both times. The agent kept the naira and sold it at 00:02 UTC the next day, when the new day's cap opened ([`agent/src/main.ts:157`](agent/src/main.ts#L157)) |
 | Contract allowlist | A plain cNGN transfer from the key, off the list, is refused with `call_not_permitted` before anything is sent ([`agent/src/keycheck.ts`](agent/src/keycheck.ts)) |
-| Revoke | A second key was granted on the same wallet ([0x1363bfc3…](https://celo.blockscout.com/tx/0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05)), revoked ([0x515f6f37…](https://celo.blockscout.com/tx/0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4)), and its next call was refused |
+| Revoke | A second key was granted on the same wallet ([0x1363bfc3…](https://celo.blockscout.com/tx/0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05)), revoked ([0x515f6f37…](https://celo.blockscout.com/tx/0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4)), and its next call was refused. The agent's live key is revoked the same way with `node agent/src/lender.ts revoke --go`; see [Altana](#altana-the-lending-pools-key) |
 | Expiry | The key stops working on 18 Dec 2026 without anyone acting ([`agent/src/grant.ts`](agent/src/grant.ts)) |
 
 **Other people's AI agents: held by the server, before payment.** Each refusal below comes back before the agent pays anything, and every one is logged on the [agent page](https://pay.adelanto.space/agent).
@@ -211,7 +211,44 @@ First run on mainnet, 4 Dec 2026, by Self agent [#258](https://celo.blockscout.c
 
 ## Altana: the lending pool's key
 
-The pool is the lender's own Altana wallet. The agent never holds it; it signs with a session key ([`agent/src/grant.ts:15`](agent/src/grant.ts#L15)) that may call only the LoanBook, Textile FX and Uniswap, spends at most 8 USD₮ and ₦10,000 a day ([`agent/src/grant.ts:27`](agent/src/grant.ts#L27)), and expires; the lender can revoke it in one transaction. The wallet refuses anything else before it is sent. Today's use of the limit, the grant, an allowed call, a refused call and a revoke run on mainnet are on [the agent page](https://pay.adelanto.space/agent).
+The pool is the lender's own Altana wallet [`0xc697…9518`](https://celo.blockscout.com/address/0xc6972969D87914DB0a2B5533b9f948dC5a139518). The agent never holds its admin key; it signs with session key **`0xE8cB20215Ce47196B7f1A4AF2E86b9B231e9e2Bd`** (key hash `0xb5302415…c15c`), granted in [0x5aeb51f5…](https://celo.blockscout.com/tx/0x5aeb51f5c13b02558458aa2d932dfc45be826a3836359f9d17257ef29db4cc21) and re-granted for the current LoanBook in [0xcf298355…](https://celo.blockscout.com/tx/0xcf2983559d456e9a31f0e96f58d9d81feade119ed22c2fcd14f8ca75d3336fb8). Every pool transaction the agent sends goes through `altana.execute({ session })` with that key; the agent has no plain-wallet path. The key ([`agent/src/grant.ts:15`](agent/src/grant.ts#L15)) may call only the LoanBook, Textile FX and Uniswap, spends at most 8 USD₮ and ₦10,000 a day ([`agent/src/grant.ts:27`](agent/src/grant.ts#L27)), and expires on 18 Dec 2026 14:36 UTC. The wallet refuses anything else before it is sent.
+
+**Check it yourself, read-only, no keys:**
+
+```bash
+node scripts/altana-check.ts
+# key 0x360f…d843  signer 0xc697…9518  ADMIN (the lender)        expiry none
+# key 0xb530…c15c  signer 0xe8cb…e2bd  session key (the agent)   expiry 2026-12-18T14:36:42.000Z
+# agent key …: today's use, counted by the wallet
+#   USDT: spent 0.004479 of 8 a day
+#   cNGN: spent 0 of 10000 a day
+# revoked test key 0x2f65…bddc: gone from the wallet (getKey reverts)
+```
+
+It reads the wallet's own `getKeys`, `spendInfos` and `getKey` on Celo mainnet ([`scripts/altana-check.ts`](scripts/altana-check.ts)): the wallet holds only the lender's admin key and the agent's key, the agent's key is not an admin, and the wallet itself counts what the key spends.
+
+**What the wallet refused, with the answers it gave:**
+
+- **Over the daily cap:** on 3 Dec at 12:51:59 and 20:20:01 UTC the agent tried to sell ₦9,000 cNGN, more than was left of that day's ₦10,000 cNGN cap; both times the wallet answered `spend_limit_exceeded`. At 00:02:13 UTC, when the new day opened, the same sale went through on Textile FX ([0x8b4fedad…](https://celo.blockscout.com/tx/0x8b4fedad88ce0fcdc315f7c4bacd88ec6d538b899905f75e9d38a87dd5fcacc3)). The agent's own log rows: [`proofs/altana-cap-refusals.json`](proofs/altana-cap-refusals.json); handled at [`agent/src/main.ts:157`](agent/src/main.ts#L157).
+- **Off the allowlist and over the cap, then revoked:** on 2 Dec a second session key was granted on the same wallet ([0x1363bfc3…](https://celo.blockscout.com/tx/0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05)): an allowed call went through ([0x66a6b393…](https://celo.blockscout.com/tx/0x66a6b393f4b233628d07d4c56c3bc8c9296e14604f2d46bcb0aded9e29d8e0ba)), a call to another contract got `call_not_permitted`, a call over its cap got `spend_limit_exceeded`, the lender revoked it ([0x515f6f37…](https://celo.blockscout.com/tx/0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4)) and its next call was refused because the wallet no longer knows the key. Full answers: [`proofs/altana-key-test.json`](proofs/altana-key-test.json).
+
+**Revoke.** The revoke shown on mainnet was of that second test key, not of the agent's live key, so the agent keeps serving borrowers while the entry is judged. The live key is revoked the same way, in one transaction by the lender's admin key: `node agent/src/lender.ts revoke --go` (`revoke` alone prints the cost first; [`agent/src/lender.ts`](agent/src/lender.ts)). After it, `scripts/altana-check.ts` shows the agent's key gone.
+
+**Scope, exactly:**
+
+- **Uniswap** `exactInputSingle` is on the allowlist as the fallback venue for when Textile FX has no quote; the agent has not called it, and every conversion so far went through Textile FX.
+- **USD₮ and cNGN `approve`** is allowed on-chain to any spender, within the daily caps. The agent approves only the Textile FX reactor, for exactly the amount of that one swap, in the same transaction as the swap; any other spender or amount is refused in code before signing ([`agent/src/convert.ts:52`](agent/src/convert.ts#L52), and for naira sold back, [`agent/src/treasury.ts`](agent/src/treasury.ts)). The wallet also resets any approval the key makes when that transaction ends, so none is left standing.
+
+**Set up your own** (the lender's admin key in `LENDER_ADMIN_KEY`, see `.env.example`; the wallet needs a little CELO or USD₮ for relay fees):
+
+```bash
+export AGENT_KEY_FILE=./agent.key AGENT_SESSION_FILE=./agent-session.json
+node agent/src/lender.ts grant          # cost of granting the agent's session key
+node agent/src/lender.ts grant --go     # grant: new key written to AGENT_KEY_FILE, session to AGENT_SESSION_FILE
+node agent/src/lender.ts approve-cngn 50000   # let the LoanBook pay recipients from the pool's cNGN
+node agent/src/keycheck.ts              # one allowed call, one refused (call_not_permitted)
+node agent/src/lender.ts revoke --go    # take the key away; the agent's next call is refused
+```
 
 ## Attribution
 

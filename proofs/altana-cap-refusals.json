@@ -1,0 +1,44 @@
+{
+  "what": "The lending agent's own log (actions table) on mainnet: twice on 3 Dec its Altana session key tried to sell ₦9,000 cNGN, more than was left of the day's ₦10,000 cNGN cap, and the wallet refused with spend_limit_exceeded. Amounts in 6-decimal units. The next row is the same sale going through once the new day opened.",
+  "refused": [
+    {
+      "at": "2026-12-03T12:51:59.000Z",
+      "kind": "treasury",
+      "reason": "the agent key's daily cNGN limit is used up",
+      "detail": {
+        "sold": "9000000000",
+        "textile": "6205887",
+        "uniswap": "1441969411",
+        "poolCngn": "13074757624",
+        "error": "spend_limit_exceeded"
+      }
+    },
+    {
+      "at": "2026-12-03T20:20:01.000Z",
+      "kind": "treasury",
+      "reason": "the agent key's daily cNGN limit is used up",
+      "detail": {
+        "sold": "9000000000",
+        "textile": "6212252",
+        "uniswap": "1448073454",
+        "poolCngn": "13522611477",
+        "error": "spend_limit_exceeded"
+      }
+    }
+  ],
+  "nextDay": {
+    "at": "2026-12-04T00:02:13.000Z",
+    "kind": "treasury",
+    "reason": null,
+    "tx": "0x8b4fedad88ce0fcdc315f7c4bacd88ec6d538b899905f75e9d38a87dd5fcacc3",
+    "detail": {
+      "venue": "textile",
+      "sold": "9000000000",
+      "bought": "6230821",
+      "rate": "1444432443",
+      "uniswap": "1444406424",
+      "rfqId": "rfq_OOS7IUdT_QtTD4fx",
+      "poolCngn": "13522611477"
+    }
+  }
+}

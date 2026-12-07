@@ -6,6 +6,8 @@
 //   node agent/src/lender.ts approve-usdt <amount>     let LoanBook hold the security agents paid the pool over x402
 //   node agent/src/lender.ts seed <usdt> [--go]        USDT -> cNGN for the pool through Textile (dry run without --go)
 //   node agent/src/lender.ts grant [--go]              give the agent its session key (cost quote without --go)
+//   node agent/src/lender.ts revoke [--go]             take the agent's session key away in one transaction (cost quote without --go);
+//                                                      the agent's next call is refused. Check with: node scripts/altana-check.ts
 // The agent's key and session are written to AGENT_KEY_FILE and AGENT_SESSION_FILE (mode 600).
 import { encodeFunctionData, erc20Abi, formatEther, formatUnits, getAddress, parseEther, parseUnits, type Address, type Hex } from "viem";
 import { altana, altanaPreTagged, lenderWallet } from "./altana.ts";
@@ -15,6 +17,7 @@ import { firmQuote, preview, withOurTag } from "./textile.ts";
 import { agentExpiry, agentPermissions } from "./grant.ts";
 import { serializeSession, signerFromPrivateKey } from "@altananetwork/sdk";
 import { generatePrivateKey } from "viem/accounts";
+import { loadSession } from "./session.ts";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 const [cmd, ...args] = process.argv.slice(2);
@@ -111,8 +114,18 @@ async function main() {
       console.log(json({ status: g.status, legs: g.legs, keyHash: g.keyHash, expiry: new Date(opts.expiry * 1000).toISOString(), saved: g.status === "granted" }));
       return;
     }
+    case "revoke": {
+      // The lender's admin key removes the agent's session key from the pool wallet. The agent keeps its
+      // key file, but the wallet no longer knows the key, so every call it signs is refused.
+      const session = loadSession();
+      const opts = { wallet, signer: admin, session, feeToken: TOKENS.USDT as Address };
+      if (!args.includes("--go")) return console.log(json({ dryRun: true, quote: await altana.quoteRevokeSession(opts) }));
+      const r = await altana.revokeSession(opts);
+      console.log(json({ status: r.status, legs: r.legs }));
+      return;
+    }
     default:
-      console.log("commands: status | send-celo <to> <amount> | approve-cngn <amount> | seed <usdt> [--go] | grant [--go]");
+      console.log("commands: status | send-celo <to> <amount> | approve-cngn <amount> | seed <usdt> [--go] | grant [--go] | revoke [--go]");
   }
 }
 

@@ -1,0 +1,61 @@
+{
+  "what": "Altana session-key test on the lending pool wallet 0xc6972969D87914DB0a2B5533b9f948dC5a139518, Celo mainnet. A second session key (not the agent's) was granted with a CELO cap and one allowed target, then: an allowed call, a call off the allowlist, a call over the cap, a revoke, and a call after the revoke. Each refusal is the Altana SDK's answer, before anything was sent.",
+  "started": "2026-12-02T13:41:51.902Z",
+  "steps": [
+    {
+      "name": "wallet",
+      "address": "0xc6972969D87914DB0a2B5533b9f948dC5a139518"
+    },
+    {
+      "name": "grant",
+      "status": "granted",
+      "legs": [
+        {
+          "chainId": 42220,
+          "kind": "account",
+          "status": "CONFIRMED",
+          "transactionHash": "0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05",
+          "blockNumber": "84318162"
+        },
+        {
+          "chainId": 42220,
+          "kind": "registry",
+          "status": "CONFIRMED",
+          "via": "bundled",
+          "transactionHash": "0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05",
+          "blockNumber": "84318162"
+        }
+      ],
+      "tx": "0x1363bfc37898b45b15fb1534b58ef9e14b30a31463d0afb0d66c30c18ab42a05"
+    },
+    {
+      "name": "allowed_0.05_to_allowlisted",
+      "ok": true,
+      "status": "CONFIRMED",
+      "tx": "0x66a6b393f4b233628d07d4c56c3bc8c9296e14604f2d46bcb0aded9e29d8e0ba"
+    },
+    {
+      "name": "blocked_other_target",
+      "ok": false,
+      "error": "This session key is not allowed to make this call. Grant a new session key that allows it, as permissions cannot be widened.",
+      "code": "call_not_permitted"
+    },
+    {
+      "name": "blocked_over_cap_1.0",
+      "ok": false,
+      "error": "This session key's spending limit does not cover this in CELO. Grant a new session key with a higher limit, as limits cannot be raised.",
+      "code": "spend_limit_exceeded"
+    },
+    {
+      "name": "revoke",
+      "status": "revoked",
+      "tx": "0x515f6f3776306aa2bb5bc5dbb610f05f5039a018cd4a75206ef3d99ab750a5d4"
+    },
+    {
+      "name": "blocked_after_revoke",
+      "ok": false,
+      "error": "Key hash 0x2f654c7fa768e33abad0283e95fcdf2453a4f1ecee99679a754848b2ae58bddc is unknown. Try again; the debug log has the whole failure.",
+      "code": "unknown"
+    }
+  ]
+}

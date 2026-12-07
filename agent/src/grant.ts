@@ -20,8 +20,8 @@ export function agentPermissions(): SessionPermissions {
       { to: LOAN_BOOK, signature: "settle(uint256,uint64)" },
       { to: LOAN_BOOK, signature: "reject(uint256,bytes32)" },
       { to: TEXTILE_REACTOR },
-      { to: UNISWAP_ROUTER, signature: "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))" },
-      { to: TOKENS.USDT, signature: "approve(address,uint256)" },
+      { to: UNISWAP_ROUTER, signature: "exactInputSingle((address,address,uint24,address,uint256,uint256,uint160))" }, // fallback venue if Textile has no quote; the agent has not called it
+      { to: TOKENS.USDT, signature: "approve(address,uint256)" }, // any spender on-chain; the agent approves only Textile, exactly per swap (convert.ts)
       { to: TOKENS.cNGN, signature: "approve(address,uint256)" },
     ],
     spend: [
