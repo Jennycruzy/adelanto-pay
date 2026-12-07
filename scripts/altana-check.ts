@@ -2,11 +2,16 @@
 //   node scripts/altana-check.ts
 // 1. Every key on the wallet: the lender's admin key and the agent's session key, nothing else.
 // 2. The agent's key: not an admin, its expiry, its daily spend caps and what it has spent today (the wallet counts this itself).
-// 3. The test key granted and revoked on 2 Dec is gone from the wallet: getKey reverts.
+// 3. Altana's public Keystore, the check any third party can run (isValidKey): the agent's key is registered, not revoked, not expired.
+// 4. The test key granted and revoked on 2 Dec is gone from the wallet: getKey reverts.
 import { createPublicClient, http, parseAbi, formatUnits, type Hex } from "viem";
 import { celo } from "viem/chains";
 import { AGENT_KEY_HASH, POOL, readKeyUse } from "../web/facts.ts";
 import { TOKENS } from "../shared/celo.ts";
+import { CELO } from "@altananetwork/sdk";
+
+// Keystore key id = keccak256 of the session key's public key (Altana docs, "Verify an agent's authority").
+const AGENT_KEYSTORE_ID: Hex = "0xe981c86594631ebbd0fbe30dfcf8eeab34eb116b9ddf43c214533c0a96cd88ae"; // signer 0xE8cB…e2Bd
 
 const REVOKED_TEST_KEY: Hex = "0x2f654c7fa768e33abad0283e95fcdf2453a4f1ecee99679a754848b2ae58bddc"; // grant 0x1363bfc3…, revoke 0x515f6f37…
 const abi = parseAbi([
@@ -26,6 +31,14 @@ const sym = (t: string) => (t.toLowerCase() === TOKENS.USDT.toLowerCase() ? ["US
 for (const u of await readKeyUse()) {
   const [s, d] = sym(u.token);
   console.log(`  ${s}: spent ${formatUnits(u.spent, d)} of ${formatUnits(u.limit, d)} a day`);
+}
+const KEYSTORE = (CELO as any).keyStore as Hex;
+const ks = parseAbi(["function getKeys(address user) view returns (bytes32[])", "function isValidKey(address user, bytes32 keyId) view returns (bool)"]);
+const ids = await c.readContract({ address: KEYSTORE, abi: ks, functionName: "getKeys", args: [POOL] });
+console.log(`\nAltana Keystore ${KEYSTORE} (public registry, anyone can read):`);
+for (const id of ids) {
+  const valid = await c.readContract({ address: KEYSTORE, abi: ks, functionName: "isValidKey", args: [POOL, id] });
+  console.log(`  ${id}  isValidKey ${valid}${id.toLowerCase() === AGENT_KEYSTORE_ID ? "  <- the agent's session key" : ""}`);
 }
 const gone = await c.readContract({ address: POOL, abi, functionName: "getKey", args: [REVOKED_TEST_KEY] }).then(() => false, () => true);
 console.log(`\nrevoked test key ${REVOKED_TEST_KEY}: ${gone ? "gone from the wallet (getKey reverts)" : "STILL PRESENT"}`);
