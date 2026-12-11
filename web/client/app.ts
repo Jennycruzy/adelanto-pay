@@ -804,15 +804,39 @@ function renderPaidForMe() {
   if (!paid || !account) return;
   const mine = account.toLowerCase() === paid.recipient.toLowerCase();
   $("paid-note").textContent = mine
-    ? "This is your wallet. Your naira shows below; MiniPay lists dollar coins only. Keep it as naira, or turn it into dollars and it shows in your MiniPay balance."
+    ? (eth?.isMiniPay
+      ? "This is your wallet. Your naira shows below; MiniPay lists dollar coins only. Keep it as naira, or turn it into dollars and it shows in your MiniPay balance."
+      : "This is your wallet. Your naira shows below. Keep it as naira, or turn it into dollars. Tap \u201cShow in my wallet\u201d below to see either coin in your wallet app.")
     : `This payment went to ${short(paid.recipient)}, not to the wallet connected here (${short(account)}).`;
 }
 
 function renderToDollars() {
   if (!me) return;
+  // MiniPay lists its own coins; any other wallet may need USD₮ and cNGN added once.
+  $("add-tokens").classList.toggle("hidden", !!eth?.isMiniPay);
   const has = BigInt(me.cngn) >= 100n * 1_000_000n;
   $("to-dollars").classList.toggle("hidden", !has);
-  if (has) $("to-dollars-text").textContent = `Turn your ${naira(BigInt(me.cngn))} into dollars (USD₮). They then show in your MiniPay balance.`;
+  if (has) $("to-dollars-text").textContent = `Turn your ${naira(BigInt(me.cngn))} into dollars (USD₮). ${eth?.isMiniPay ? "They then show in your MiniPay balance." : "They land in this wallet."}`;
+}
+
+/** Asks the wallet (MetaMask and others) to list USD₮ or cNGN, so the person can see, send or withdraw it there.
+ * Symbols and decimals are the tokens' own on-chain values (USD₮ 6, cNGN 6). */
+const TOKENS = { usdt: { symbol: "USD₮", label: "USD₮" }, cngn: { symbol: "cNGN", label: "naira (cNGN)" } } as const;
+async function addToken(kind: keyof typeof TOKENS) {
+  if (!eth || !cfg) return;
+  const t = TOKENS[kind];
+  try {
+    if (Number(await eth.request({ method: "eth_chainId" })) !== 42220)
+      await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CELO_CHAIN.chainId }] });
+    say("add-tokens-status", "Confirm in your wallet…");
+    const added = await eth.request({
+      method: "wallet_watchAsset",
+      params: { type: "ERC20", options: { address: kind === "usdt" ? cfg.usdt : cfg.cngn, symbol: t.symbol, decimals: 6 } },
+    });
+    say("add-tokens-status", added === false ? "Not added. Nothing changed." : `Done: your wallet now lists ${t.label} on Celo. Send or withdraw it from there.`, added === false ? "warn" : "ok");
+  } catch (e: any) {
+    say("add-tokens-status", isRejection(e) ? "Not added. Nothing changed." : `Your wallet could not add it (${String(e?.message ?? e)}). Add it by hand: Celo network, token ${kind === "usdt" ? cfg.usdt : cfg.cngn}, ${t.symbol}, 6 decimals.`, isRejection(e) ? "warn" : "bad");
+  }
 }
 
 /** The recipient's own Textile FX swap, cNGN to USD₮: their wallet signs and sends it, we never hold it. */
@@ -866,7 +890,7 @@ async function toDollars() {
     if (q.approval) await sendOwn(q.approval, [q.approval.to], "Allow the swap");
     const hash = await sendOwn(q.swap, [q.swap.to], `Swap on ${venue}`);
     await fetch("/api/to-dollars/done", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ taker: account, tx: hash }) }).catch(() => {});
-    say("to-dollars-status", `Done: ${dollars(BigInt(q.buyAmount))} USD₮ is in your wallet and shows in MiniPay. ${txLink(hash)}`, "ok");
+    say("to-dollars-status", `Done: ${dollars(BigInt(q.buyAmount))} USD₮ is in your wallet${eth?.isMiniPay ? " and shows in MiniPay" : ". Tap \u201cShow USD₮ in my wallet\u201d if your wallet app does not list it yet"}. ${txLink(hash)}`, "ok");
   } catch (e: any) {
     say("to-dollars-status", isRejection(e) ? "Cancelled. Nothing changed." : String(e?.message ?? e), isRejection(e) ? "warn" : "bad");
   } finally {
@@ -941,6 +965,8 @@ setInterval(() => (account ? refresh().catch(() => {}) : landing()), 30_000);
 
 $("connect-btn").addEventListener("click", start);
 $("to-dollars-btn").addEventListener("click", toDollars);
+$("add-usdt-btn").addEventListener("click", () => addToken("usdt"));
+$("add-cngn-btn").addEventListener("click", () => addToken("cngn"));
 loadPaid();
 $("self-btn").addEventListener("click", verifySelf);
 $("pay-form").addEventListener("submit", review);
